@@ -32,7 +32,7 @@
 <div class="intro">
 <p class="eyebrow">Renaissance Labs &nbsp; / &nbsp; Agents</p>
 <h1>Agents for <br>model training</h1>
-<p class="lede">Plan a Slurm job, diagnose a failed run and choose a checkpoint. Use the local harness or bring the skills to your own agent.</p>
+<p class="lede">Plan a Slurm job, diagnose a failed run and choose a checkpoint. Ask Codex and Google together, or bring the skills to your own agent.</p>
 <div class="actions"><a class="primary" href="#setup">Get the harness ↓</a><a class="line" href="skills.zip" download>Download 14 skills ↓</a></div>
 </div>
 <figure><svg id="map" viewBox="0 0 640 452" aria-label="Training workflow. Choose a stage to read its guide."></svg>
@@ -40,10 +40,11 @@
 </div></section>
 <section class="wrap setup" id="setup">
 <div><p class="eyebrow">01 &nbsp; / &nbsp; Get started</p><h2>Choose your setup</h2>
-<div id="modes" class="modes"><button aria-pressed="true">Local harness</button><button aria-pressed="false">Skill pack</button><button aria-pressed="false">Slurm planner</button></div>
+<div id="modes" class="modes"><button aria-pressed="true">Local harness</button><button aria-pressed="false">Skill pack</button><button aria-pressed="false">Slurm planner</button><button aria-pressed="false">Console</button></div>
 <p id="info"></p><a id="download" class="line" download href="agents.pyz">Download agents.pyz ↓</a> &nbsp; <a class="line" id="manual" href="#harness">Read guide →</a>
 </div>
 <div>
+<label id="providerLabel" hidden>Answer with <select id="provider"><option value="codex,google">Codex + Antigravity</option><option value="codex">Codex</option><option value="google">Antigravity</option><option value="ollama:MODEL">Ollama</option><option value="api:MODEL">Compatible API</option><option value="dsh:deepseek-v4-flash">DeepSeek Harness</option></select></label>
 <form hidden id="job"><label>Account<input name="account" value="project" required pattern="[A-Za-z0-9][A-Za-z0-9_]*"></label><label>Nodes<input name="nodes" type="number" min="1" max="1024" value="1" required></label><label>GPUs / node<input name="gpus" type="number" min="1" max="64" value="4" required></label><label>Minutes<input name="minutes" type="number" min="1" max="10080" value="30" required></label></form>
 <div class="terminal"><div><span id="caption"></span><button id="copy">Copy commands</button></div><pre><code id="commands"></code></pre></div>
 <p class="hint" id="note"></p>
@@ -52,7 +53,7 @@
 <section class="wrap library" id="library">
 <div class="heading"><div><p class="eyebrow">02 &nbsp; / &nbsp; Knowledge base</p><h2>Training field guide</h2></div>
 <a class="line" href="llms.txt">Index for agents ↗</a></div>
-<div class="jump"><span>Cluster guides</span><a href="#berzelius">Berzelius →</a><a href="#lumi">LUMI →</a><a href="#leonardo">Leonardo →</a></div>
+<div class="jump"><span>Guides</span><a href="#console">Training console →</a><a href="#memory">Experiment memory →</a><a href="#berzelius">Berzelius →</a><a href="#lumi">LUMI →</a><a href="#leonardo">Leonardo →</a></div>
 <div class="workspace">
 <div class="shelf"><input type="search" aria-label="Search field guide" placeholder="Search checkpoints, datasets, Swedish…">
 <div class="filters"><select aria-label="Filter by collection"><option value="">All collections</option></select><span id="total" aria-live="polite"></span></div>

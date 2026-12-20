@@ -37,14 +37,16 @@ const base=new URL('.',location.href).href
 const snippets=[
   ['Local harness','Download the Python app and search a local SQLite vector index. Add an Ollama model for answers with sources.','Python 3.10+ · terminal','agents.pyz','Search, diagnosis and job planning use the Python standard library. For a local model, run python3 agents.pyz ask "How do I resume?" --model MODEL with Ollama running.'],
   ['Skill pack','Already have an agent? Install 14 skills with their scripts, references and benchmark catalogue.','Portable SKILL.md folders','skills.zip','Run from a project root for Codex. For other hosts, unpack into a fresh folder and select the skill directories you need. Some tools require their own dependencies or data downloads.'],
-  ['Slurm planner','Set your allocation to generate a command for a distributed PyTorch job. Run it beside your training script.','Draft only','agents.pyz','The harness writes a new smoke.sbatch file. Review site GPU flags, environment, paths and budget before submitting. No job is sent from this page.']
+  ['Slurm planner','Set your allocation to generate a command for a distributed PyTorch job. Run it beside your training script.','Draft only','agents.pyz','The harness writes a new smoke.sbatch file. Review site GPU flags, environment, paths and budget before submitting. No job is sent from this page.'],
+  ['Console','Compare two independent answers to one training question. Inspect past runs, calculate GPU-hours and draft jobs without leaving the terminal.','Training console','agents.pyz','Sign in with each selected CLI first. Use /runs for local history and /consult to review exactly which notes you want to share.']
 ]
 let mode=0
 function setup(){
   const [,info,caption,file,hint]=snippets[mode]
   $('#job').hidden=mode!==2
+  $('#providerLabel').hidden=mode!==3
   $('#info').textContent=info
-  $('#manual').href=['#harness','#supercomputers','#launch'][mode]
+  $('#manual').href=['#harness','#supercomputers','#launch','#console'][mode]
   $('#download').href=file
   $('#download').textContent='Download '+file+' ↓'
   $('#note').textContent=hint
@@ -63,10 +65,18 @@ function setup(){
       text=get+'\npython3 agents.pyz plan --account '+account+' --nodes '+nodes+' --gpus '+gpus+' --minutes '+minutes+' --out smoke.sbatch -- train.py --config smoke.yaml\ncat smoke.sbatch'
     }
   }
+  if(mode===3){
+    const provider=$('#provider').value
+    text=get+'\npython3 agents.pyz chat --project pilot --provider '+provider
+    if(provider.startsWith('api:'))$('#note').textContent='Set RL_API_BASE and RL_API_KEY in your shell and replace MODEL. API usage is billed separately.'
+    if(provider.startsWith('ollama:'))$('#note').textContent='Replace MODEL with a local Ollama model. Start Ollama before asking a question.'
+    if(provider.startsWith('dsh:'))$('#note').textContent='Install deepseek-harness-sdk==0.3.0rc2 in a virtual environment and set DEEPSEEK_API_KEY. API charges apply.'
+  }
   $('#commands').textContent=text
   document.querySelectorAll('#modes button').forEach((b,i)=>b.setAttribute('aria-pressed',mode===i))
 }
 document.querySelectorAll('#modes button').forEach((b,i)=>b.onclick=()=>{mode=i;setup()})
+$('#provider').onchange=setup
 $('#job').oninput=setup
 $('#job').onsubmit=e=>e.preventDefault()
 $('#copy').onclick=async e=>{
@@ -76,7 +86,7 @@ $('#copy').onclick=async e=>{
   setTimeout(()=>button.textContent='Copy commands',1800)
 }
 setup()
-const search=$('[type=search]'), filter=$('select'), reader=$('#reader'), list=$('#list')
+const search=$('[type=search]'), filter=$('.filters select'), reader=$('#reader'), list=$('#list')
 let docs=[]
 const slug=d=>d.path.slice(7,-3)
 function el(parent,tag,text){

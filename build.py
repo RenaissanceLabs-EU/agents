@@ -44,7 +44,7 @@ def build():
     files={}
     def add(kind,key,title,text,url):
         docs.append(dict(kind=kind,title=title,text=text,url=url,path='guides/'+key+'.md'))
-    for name in ['harness','data','models','launch','monitor','recovery','evaluation','release','updates']:
+    for name in ['harness','console','memory','data','models','launch','monitor','recovery','evaluation','release','updates']:
         guide=(ROOT/'cluster-training/references'/(name+'.md')).read_text()
         title,body=guide.split('\n',1)
         add('Guide',name,title[2:],body.strip(),HOST+'guides/'+name+'.md')
@@ -92,14 +92,14 @@ def build():
         files['cluster-training/references/'+Path(doc['path']).name]=('# '+doc['title']+'\n\n'+doc['text']+link+'\n').encode()
     assert len(set(d['path'] for d in docs))==len(docs)
     files['cluster-training/LICENSE']=(ROOT/'LICENSE').read_bytes()
-    for path in ['SKILL.md','scripts/rl.py']:
+    for path in ['SKILL.md','scripts/rl.py','scripts/experiment_memory.py','scripts/training_console.py']:
         files['cluster-training/'+path]=(ROOT/'cluster-training'/path).read_bytes()
     files['cluster-training/corpus.json']=encode(docs)
     revision=dict(learn=learn,skills=skills)
     files['cluster-training/sources.json']=encode(revision)
     built=archive(files)
     output={'skills.zip':built,'agents.pyz':archive({'__main__.py':files['cluster-training/scripts/rl.py'],
-            'skills.zip':built,'corpus.json':encode(docs)}),'corpus.json':encode(docs),
+            'training_console.py':files['cluster-training/scripts/training_console.py'],'experiment_memory.py':files['cluster-training/scripts/experiment_memory.py'],'skills.zip':built,'corpus.json':encode(docs)}),'corpus.json':encode(docs),
             'SKILL.md':files['cluster-training/SKILL.md']}
     for d in docs:
         output[d['path']]=files['cluster-training/references/'+Path(d['path']).name]

@@ -25,3 +25,12 @@ Review candidate sources.json, Markdown, code in the skill archive, upstream lic
 Knowledge includes Learn's research briefs, recipes and public NAISS Hemma archive summaries. A hosting path does not imply model ownership. Catalog entries link to their sources. The standalone search stores normalized sparse TF-IDF vectors in SQLite and reranks by term coverage with a guide preference. Optional private Markdown notes are indexed locally. Query expansion and answers require a local Ollama model. No hosted database, API keys, cluster credentials or training data are required for offline search.
 
 New code uses the included MIT license. Bundled upstream works, metadata and fonts retain their own terms. See benchmark-search/assets/NOTICE.md and references/licenses inside the skill pack. Renaissance Labs branding and Learn content come from the corresponding sites.
+
+## Experiment memory and provider console preview
+
+    python3 docs/agents.pyz chat --project pilot --provider codex,google
+    python3 docs/agents.pyz memory --project pilot history
+
+See [Experiment memory](cluster-training/references/memory.md) for recording runs, importing events, comparing measurements and tracing retries. The journal lives outside the checkout and is never read by the static site builder. Back it up separately. It is local and unencrypted. Never store credentials or personal data in a journal. The private project key separates records within an account, not users on a shared account.
+
+The [training console](cluster-training/references/console.md) delegates signed-in work to native CLIs and supports Ollama, compatible API endpoints and the optional DeepSeek Harness SDK. The console module is shared with the local Renaissance training fork of deepseek-ai/deepseek-harness at upstream commit 9e7a0955611d0ce6ad198b8b750cbb90ee1d120b. Native clients are independent of the SDK. Temporary working directories limit project exposure but do not isolate credentials or act as a security boundary. CLI clients can retain their own history. In chat, /consult previews project records for a single question before sharing. The separate ask --project command sends matches directly to the configured Ollama service. Never treat model-generated text as verified evidence.

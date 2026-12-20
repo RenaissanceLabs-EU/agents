@@ -78,3 +78,6 @@ article td,article th{vertical-align:top;padding:8px 6px;border-bottom:1px solid
 .jump span{color:var(--soft)}
 .workspace{margin-top:24px}
 @media(max-width:700px){.jump span{width:100%}.jump{font-size:14px;gap:6px 14px}article table{display:block;overflow:auto}article th,article td{min-width:110px}}
+.modes{flex-wrap:wrap;row-gap:6px}
+#providerLabel:not([hidden]){display:flex;align-items:center;gap:12px;margin-bottom:12px}
+#provider{border:1px solid var(--rule);padding:8px 12px}

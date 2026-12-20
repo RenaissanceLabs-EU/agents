@@ -3,6 +3,8 @@
 [Manifest](https://agents.renaissancelabs.eu/manifest.json)
 
 - [Use the local harness](https://agents.renaissancelabs.eu/guides/harness.md)
+- [A training console for multiple providers](https://agents.renaissancelabs.eu/guides/console.md)
+- [What did we learn last time?](https://agents.renaissancelabs.eu/guides/memory.md)
 - [Which data should go into the run?](https://agents.renaissancelabs.eu/guides/data.md)
 - [Which architecture fits the cluster?](https://agents.renaissancelabs.eu/guides/models.md)
 - [From a smoke test to a Slurm allocation](https://agents.renaissancelabs.eu/guides/launch.md)

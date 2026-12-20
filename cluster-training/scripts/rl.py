@@ -1,5 +1,7 @@
 """Renaissance Labs Agents. Python 3.10+, standard library."""
 import argparse
+import experiment_memory as memory
+import training_console
 import collections
 import hashlib
 import io
@@ -41,7 +43,7 @@ def search(query, notes=None, limit=5):
         for path in sorted(notes.glob('*.md')):
             if path.is_file() and not path.is_symlink() and path.stat().st_size<200000:
                 docs.append(dict(title=path.stem,text=path.read_text(),url=str(path.resolve()),kind='Local'))
-    key = hashlib.sha256(json.dumps(docs,sort_keys=True).encode()).hexdigest()[:20]
+    key = hashlib.sha256(b"prose-v2"+json.dumps(docs,sort_keys=True).encode()).hexdigest()[:20]
     folder = Path(os.environ.get('RL_CACHE',Path.home()/'.cache/renaissance-agents'))
     try:
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -54,7 +56,7 @@ def search(query, notes=None, limit=5):
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='vector'").fetchone():
             db.execute('CREATE TABLE vector(term TEXT, doc INTEGER, weight REAL, PRIMARY KEY(term,doc))')
             db.execute('CREATE TABLE idf(term TEXT PRIMARY KEY, weight REAL)')
-            counts = [collections.Counter(words((d['title']+' ')*5+d['text'])) for d in docs]
+            counts = [collections.Counter(words((d['title']+' ')*5+re.sub(r'```.*?```','',d['text'],flags=re.S))) for d in docs]
             df = collections.Counter(t for c in counts for t in c)
             idf = {t:1+math.log((1+len(docs))/(1+n)) for t,n in df.items()}
             db.executemany('INSERT INTO idf VALUES (?,?)',idf.items())
@@ -84,7 +86,10 @@ def search(query, notes=None, limit=5):
 
 def ask(args):
     # The model can request one more retrieval. There is no shell or file-write tool.
-    hits = search(args.query,args.notes)
+    prior = memory.recall(args.project,args.query,2)
+    for record in prior:
+        print(record['url'],record['text'],sep='\n')
+    hits = prior+search(args.query,args.notes)
     if not hits:
         raise ValueError('No matching sources. Try different terms.')
     def chat(prompt, budget=600):
@@ -99,13 +104,14 @@ def ask(args):
         if doc not in hits:
             hits.append(doc)
     context='\n'.join(f"[{i}] {d['title']}\n{d['text'][:1600]}" for i,d in enumerate(hits,1))
-    print(chat('Use the evidence below. Cite [numbers]. Explain uncertainty and give the next reversible test.\n'+context+'\nQuestion: '+args.query))
+    print(chat('Use the evidence below. Cite experiment IDs and distinguish observations from decisions. Prior runs are not universal rules. Cite source numbers in brackets. Event numbers after # are not source numbers. Explain uncertainty and give the next reversible test.\n'+context+'\nQuestion: '+args.query))
     print('\nRetrieved sources')
     for i,d in enumerate(hits,1):
         print(f"[{i}] {d['title']} — {d['url']}")
 
 
 def plan(a):
+    reminders(a.project,a.context or a.name)
     for name in (a.account,a.partition,a.name):
         if name is not None and not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_.-]*',name):
             raise ValueError('Use letters, digits, dot, underscore or hyphen in scheduler names')
@@ -133,7 +139,7 @@ def plan(a):
     print(f'Draft {a.out} · {a.nodes*a.gpus} workers · up to {a.nodes*a.gpus*a.minutes/60:.2f} GPU-hours. Review before submitting.')
 
 
-def diagnose(path):
+def signals(path):
     rules=[('cuda out of memory|outofmemoryerror','GPU memory — identify the failing phase and per-rank peak.'),
            ('oom_kill|out_of_memory','Host memory — compare MaxRSS with requested RAM.'),
            ('nccl|collective.*timeout','Collectives — find the earliest rank failure and compare step counts.'),
@@ -143,7 +149,18 @@ def diagnose(path):
     with path.open('rb') as f:
         f.seek(max(0,path.stat().st_size-2000000))
         data=f.read(2000000).decode(errors='replace')
-    matches=[message for rx,message in rules if re.search(rx,data,re.I)]
+    return [message for rx,message in rules if re.search(rx,data,re.I)]
+
+
+def reminders(project,query):
+    for hit in memory.recall(project,query):
+        print('Previous run ·',hit['url'])
+        print(hit['text'])
+
+
+def diagnose(path,project):
+    matches=signals(path)
+    reminders(project,' '.join(m.split(' —')[0] for m in matches))
     print('Signals in final 2 MB:')
     print('\n'.join(matches) or 'No recognized signal. Inspect scheduler accounting and earlier ranks.')
 
@@ -183,18 +200,23 @@ def run_tool(name, arguments):
         raise SystemExit(subprocess.call([sys.executable,str(Path(work)/script),*arguments]))
 
 
-def main():
+def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='cmd',required=True)
+    memory.configure(commands)
+    training_console.register(commands)
     for action in ('search','ask'):
         p=commands.add_parser(action)
         p.add_argument('query')
+        p.add_argument('--project')
         p.add_argument('--notes',type=Path)
         if action=='ask':
             p.add_argument('--model',required=True)
         else:
             p.add_argument('--json',action='store_true')
     p=commands.add_parser('plan')
+    p.add_argument('--project')
+    p.add_argument('--context',help='Experiment context for retrieving previous runs')
     p.add_argument('--account',required=True)
     p.add_argument('--partition')
     p.add_argument('--name',default='smoke')
@@ -203,7 +225,9 @@ def main():
         p.add_argument('--'+k,type=int,default=v)
     p.add_argument('training',nargs=argparse.REMAINDER)
     commands.add_parser('doctor')
-    commands.add_parser('diagnose').add_argument('log',type=Path)
+    p=commands.add_parser('diagnose')
+    p.add_argument('log',type=Path)
+    p.add_argument('--project')
     commands.add_parser('status').add_argument('job',type=int)
     if APP:
         p=commands.add_parser('install')
@@ -215,9 +239,13 @@ def main():
         p=commands.add_parser('check')
         p.add_argument('--site',default=SITE)
         p.add_argument('--download',type=Path,help='Save a verified pack to a new file without installing it')
-    a=parser.parse_args()
-    if a.cmd=='search':
-        hits=search(a.query,a.notes)
+    a=parser.parse_args(argv)
+    if a.cmd=='chat':
+        training_console.chat(a,search,main)
+    elif a.cmd=='memory':
+        memory.dispatch(a,signals)
+    elif a.cmd=='search':
+        hits=memory.recall(a.project,a.query)+search(a.query,a.notes)
         print(json.dumps(hits,ensure_ascii=False) if a.json else '\n\n'.join(
             f"{d['title']} · {d['kind']}\n{d['text'][:600]}\n{d['url']}" for d in hits) or 'No matching sources.')
     elif a.cmd=='ask':
@@ -233,7 +261,7 @@ def main():
     elif a.cmd=='plan':
         plan(a)
     elif a.cmd=='diagnose':
-        diagnose(a.log)
+        diagnose(a.log,a.project)
     elif a.cmd=='install':
         install(a.folder,a.skills)
     elif a.cmd=='tool':
