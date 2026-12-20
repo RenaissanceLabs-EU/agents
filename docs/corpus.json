@@ -1,0 +1,1192 @@
+[
+  {
+    "kind": "Guide",
+    "path": "guides/harness.md",
+    "text": "Run these commands from a disposable project directory after downloading agents.pyz. Use Python 3.10 or later. No account or API key is needed for local search.\n\n## Search your project alongside the field guide\n\n```bash\npython3 agents.pyz search \"NCCL hang\"\npython3 agents.pyz search \"checkpoint\" --notes ./notes --json\n```\n\nSearch uses sparse TF-IDF vectors in SQLite. Place short Markdown files in the notes directory. The cache includes vocabulary and weights. Set RL_CACHE to a private writable directory on a shared machine.\n\n## Ask a local model\n\n```bash\npython3 agents.pyz ask \"What should I check before a restart?\" --model MODEL\n```\n\nReplace MODEL with a model available in your local Ollama service on port 11434. Use a local model if working with private material. The model expands the search once, then answers using the retrieved sources. Inspect citations before acting. It cannot run commands.\n\n## Audit a dataset or find a benchmark\n\n```bash\npython3 agents.pyz tool quality eval train.jsonl --eval-path holdout.jsonl --out receipt.json\npython3 agents.pyz tool benchmarks search \"math reasoning\" --has-runner --limit 5\npython3 agents.pyz tool metabench --help\n```\n\nUse tool datasets or tool models with --help for the optional Hugging Face indexes. Review download sizes first. Training, inference and full evaluation use your project's environments and compute.\n\n## Prepare a draft and inspect an existing job\n\n```bash\npython3 agents.pyz doctor\npython3 agents.pyz plan --account PROJECT --nodes 2 --gpus 4 --minutes 30 --out smoke.sbatch -- train.py --config smoke.yaml\npython3 agents.pyz status 1234\npython3 agents.pyz diagnose slurm-1234.out\n```\n\nSubstitute your actual allocation, entry point, job number and log. The planner will not overwrite a file. Status requires sacct. Diagnostics examine the final 2 MB without uploading logs.\n\n## Install selected skills\n\n```bash\npython3 agents.pyz install .agents/skills cluster-training supercomputers dataset-quality\n```\n\nOmit the names to install the full pack. If the destination already contains a selected skill, choose an empty directory and compare versions before replacing any local edits.",
+    "title": "Use the local harness",
+    "url": "https://agents.renaissancelabs.eu/guides/harness.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/data.md",
+    "text": "Choose a source by the capability you need to change. These are starting points for a pilot. Check the source card, redistribution terms and revision before use.\n\n- English web pretraining — [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) for an education-focused arm. Keep a general-web control and check coverage outside educational writing.\n- Multilingual web — [FineWeb2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2). Measure tokens after filtering by language and script. Audit the rejected tail with native speakers.\n- Instruction following — [Tulu 3 SFT](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture). Trace each component and inspect assistant masks, empty answers and template boundaries.\n- Preference tuning — [UltraFeedback Binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized). Audit ties, length bias, judge provenance and prompt identity across splits.\n\nSearch the [Data Atlas](https://data.renaissancelabs.eu/) for alternatives. Run the dataset-quality skill against a local sample and a frozen validation file. Sample accepted and rejected documents separately. Record row counts, exact and fuzzy overlap, language mix, tokenizer revision and duplicate clusters. Split by source family before packing. Keep sensitive records out of logs.\n\nPilot two mixes with matched token counts, seeds and schedules. Inspect held-out loss by language and task at the same token budget. Reject gains driven by evaluation overlap. [Quality audit experiment](https://learn.renaissancelabs.eu/research/#quality-audit)",
+    "title": "Which data should go into the run?",
+    "url": "https://agents.renaissancelabs.eu/guides/data.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/models.md",
+    "text": "Start with a dense decoder as the baseline. Compare at the same useful tokens and elapsed budget. Look for actual training stacks in the [Labs Atlas](https://labs.renaissancelabs.eu/stack/).\n\n- Dense decoder with grouped-query attention — try for general generation and predictable placement. Profile KV cache at target inference context. [Llama 3](https://arxiv.org/abs/2407.21783)\n- Sparse mixture of experts — consider when active compute limits scaling and you have memory for all weights. Log routing imbalance, dropped tokens and all-to-all time at the intended node count. [DeepSeek-V3](https://arxiv.org/abs/2412.19437)\n- Hybrid attention and state space layers — test long sequences and recall at multiple positions. Verify kernel availability before comparing throughput. [Jamba](https://arxiv.org/abs/2403.19887)\n- Existing base plus LoRA — use as a low-cost adaptation control. Save the exact base revision and adapter configuration. [Swedish recipe](https://learn.renaissancelabs.eu/recipes/prelude-9b-sv-hemma-v0.1/)\n\nEstimate memory for parameters, gradients, optimizer states, activations and temporary buffers separately per rank. With replicated FP32 Adam states alone, two moments cost eight bytes per trainable parameter. Measure the first optimizer step and a checkpoint write. If activations dominate, reduce microbatch or checkpoint activations. If optimizer states dominate, evaluate sharding or adapters.",
+    "title": "Which architecture fits the cluster?",
+    "url": "https://agents.renaissancelabs.eu/guides/models.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/launch.md",
+    "text": "On the target cluster, inspect sinfo, account limits, partition, GPU request syntax, allowed walltime, compute-node network policy and shared storage. On Berzelius consult [NSC](https://nsc.liu.se/support/systems/berzelius-software/berzelius-apptainer/) for current local guidance. Do not copy someone else’s allocation. Use the supercomputers skill for Berzelius, LUMI and Leonardo. Replace placeholders in scheduler directives with literal paths before submission. Run compute tests only inside allocations.\n\n1. Pin code commit, environment, tokenizer and dataset hashes. Stage cached weights and a small data shard. Verify every node sees the same paths and has space for two checkpoints.\n2. Run a tiny overfit test. Check masks, decoded batches and finite loss. Force a save, stop and restore. Run the same workload on two devices and check that ranks consume distinct examples.\n3. In the generated script one Slurm task starts torchrun on each node. Each local worker must bind LOCAL_RANK and initialize distributed training. Adapt GPU flags, modules, network interface and rendezvous port to the site. Never multiply one launcher per GPU by one worker per GPU.\n4. Calculate effective sequences per update as microbatch × accumulation × data replicas. Tensor and pipeline ranks are not data replicas. Compare non-padding tokens per second and peak memory after warmup. Reserve time for the final save.\n5. Where supported, validate with `sbatch --test-only smoke.sbatch`. Review the GPU-hour ceiling, then submit only when authorized. Preserve the returned job ID and command.\n\n[Slurm sbatch](https://slurm.schedmd.com/sbatch.html) · [PyTorch torchrun](https://docs.pytorch.org/docs/stable/elastic/run.html)",
+    "title": "From a smoke test to a Slurm allocation",
+    "url": "https://agents.renaissancelabs.eu/guides/launch.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/monitor.md",
+    "text": "Read scheduler state and logs together. Compare the first failing rank with its peers before changing configuration.\n\n- PENDING — inspect the reason with squeue. Priority and resources indicate queue pressure. Invalid account, dependency or time limits require a configuration review.\n- GPU out of memory (CUDA OOM) — record the failure phase and measure per-rank peaks. If backward fails, test a smaller microbatch with equivalent accumulation. If optimizer initialization fails, inspect state placement. Slurm host RAM exhaustion is a different failure.\n- NCCL timeout or hang — locate the earliest exception on any rank. Compare step counts, dataloader lengths, visible GPUs, rank mapping and rendezvous address. Test one node before increasing transport timeouts.\n- Low throughput — compare data wait, useful tokens per second, communication time, padding fraction and checkpoint stalls. Hold token counts constant and change one variable at a time.\n- NaN or loss spike — save the batch identifier, gradient norm, update norm, scaler and learning rate. Compare a healthy replay with a replacement batch before committing to a restart.\n\n[Slurm accounting](https://slurm.schedmd.com/sacct.html) · [Loss spike experiment](https://learn.renaissancelabs.eu/research/#loss-spike)",
+    "title": "Why is the job stuck or slow?",
+    "url": "https://agents.renaissancelabs.eu/guides/monitor.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/recovery.md",
+    "text": "For a timeout, preemption or crash, preserve the original directory. A successful load alone does not establish a correct resume.\n\n1. Check the completion marker, expected shard count, file sizes and recorded digests. Reject partial writes. Load only trusted checkpoints using the project’s supported loader.\n2. Compare model and tokenizer revision, parameter shapes, finite values and a fixed forward pass. Check optimizer moments, scheduler, mixed precision scaler, RNG states, sampler epoch, data cursor and global token count.\n3. Restore to a new output directory. Compare one update against an uninterrupted reference with the same batch, topology and seed. If exact replay is unavailable, record the tolerance and compare several updates.\n4. If state is missing, call the result a warm start. If files are broken, fall back to the last verified complete save. Investigate the original failure before restarting.\n5. Measure blocked seconds per save and time to durable storage. Compare replay cost at candidate intervals against your own interruption history. Reserve enough walltime to flush the last checkpoint.\n\n[Controlled restart](https://learn.renaissancelabs.eu/research/#resume-order) · [Checkpoint health](https://learn.renaissancelabs.eu/research/#checkpoint-health)",
+    "title": "Can I resume this checkpoint?",
+    "url": "https://agents.renaissancelabs.eu/guides/recovery.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/evaluation.md",
+    "text": "Freeze a baseline, decision metric, critical regression slices and maximum serving cost before comparing candidates. Use the [Evals Atlas](https://evals.renaissancelabs.eu/) and benchmark-search to check language, task fit and runner support.\n\n- Language modeling — held-out loss by source. If tokenizers differ, compare loss per byte on identical text.\n- Instructions — IFEval for verifiable constraints, plus blinded task-specific comparisons. Inspect failure examples and judge order bias.\n- Multilingual — EuroEval for supported languages and native-speaker review for register. For Swedish, add AstridEval where its categories fit.\n- Reasoning — GSM8K as a quick math regression check. Include private fresh problems and report accuracy alongside generated tokens and sampling budget.\n- Tool use — BFCL for structured calls plus sandboxed end-to-end task completion. Separate invalid arguments from tool failures.\n\nUse metabench to generate native runner commands. Record versions, templates, shots, decoding, stop rules and sample IDs. Compare paired outcomes and bootstrap over independent tasks. If a key slice regresses or the win is within uncertainty, retain the baseline and collect more evidence. Reserve the untouched final test for the selected checkpoint.\n\n[Evaluation cadence](https://learn.renaissancelabs.eu/research/#longitudinal)",
+    "title": "Which checkpoint should I promote?",
+    "url": "https://agents.renaissancelabs.eu/guides/evaluation.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/release.md",
+    "text": "Record the decision and the failed alternatives. Compare with [Learn run cards](https://learn.renaissancelabs.eu/runs/). Credit the actual operator and organization. NAISS and Renaissance Labs are separate.\n\n- Identity — run ID, owner, objective, baseline, code revision and parent checkpoint.\n- Inputs — immutable data revisions, provenance, licenses, filtering receipt, holdout hashes and tokenizer.\n- Execution — environment, launch script, hardware, precision, parallelism, seeds, token budget, schedule, elapsed GPU-hours and interruptions.\n- Outputs — final and best checkpoint, hashes, resume test, evaluation configs, confidence intervals, limitations and failed slices.\n- Decision — promote, hold or roll back. Name the next experiment.\n\nRun public-release-check on the proposed export. Exclude credentials, private paths, protected samples, scheduler identifiers and unlicensed artifacts. Obtain release authorization before publishing.",
+    "title": "Leave a reproducible run card",
+    "url": "https://agents.renaissancelabs.eu/guides/release.md"
+  },
+  {
+    "kind": "Guide",
+    "path": "guides/updates.md",
+    "text": "The site publishes manifest.json with SHA-256 digests, upstream commits and stable paths for every reference. From the standalone harness use `python3 agents.pyz check` to compare with the current site. For a self-hosted preview pass --site followed by its base URL.\n\nRun `python3 agents.pyz check --download candidate.zip` to stage a pack with the digest from the site manifest, inspect its changed files and install in a fresh directory. Keep local notes separately. Restart the host after switching skill directories. Knowledge indexes are keyed by content. Never silently replace installed code or custom skills.\n\nBefore a run, confirm cluster policies with the operator and dataset terms with their publisher. This snapshot is a reference, not a live allocation or leaderboard.",
+    "title": "Refresh the field guides",
+    "url": "https://agents.renaissancelabs.eu/guides/updates.md"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/supercomputers.md",
+    "text": "Operate European and Nordic AI supercomputers (NAISS Berzelius, EuroHPC LUMI, and EuroHPC Leonardo) reliably from the terminal or an AI coding agent. Use when checking live cluster/login-node system status, configuring SSH multiplexing or short-lived certificates, writing SLURM job scripts for multi-GPU training or vLLM inference, managing project/scratch/flash storage and Hugging Face caches, loading CUDA/ROCm toolchains, or debugging common HPC failures.",
+    "title": "supercomputers",
+    "url": "https://skills.renaissancelabs.eu/skill/supercomputers/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/renaissance-skill-finder.md",
+    "text": "Use for AI lab, evaluation, Hugging Face Hub, Nordic/Swedish open-data, dataset-quality, RL grader auditing, local Apple Silicon LLM training, volunteer GPU compute, pre-publication audit, or narrated explainer-video requests where a Renaissance Labs skill (skills.renaissancelabs.eu) might help, even if the user did not ask for a skill. Trigger on Hugging Face dataset/model/org search, AI benchmark discovery, lm-eval/EuroEval/AstridEval, Swedish LLM evaluation or TT-språket judging, dataset quality or multilingual grammar scoring, RL/Harbor/Lean grader auditing, tokenizer fertility or LoRA subspace analysis, SCB/Kolada/SSB/StatBank open statistics, NeMo synthetic personas, MLX QLoRA fine-tuning on Mac, EuroEval volunteer GPU donation, pre-release OPSEC/rigor checks, or Remotion narrated explainer videos. Do not use for generic web apps, UI styling, ordinary CRUD/SQL, or unrelated tasks.",
+    "title": "renaissance-skill-finder",
+    "url": "https://skills.renaissancelabs.eu/skill/renaissance-skill-finder/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/hf-dataset-search.md",
+    "text": "Find and compare Hugging Face datasets from a local index of metadata for every public dataset on the Hub (about 1.15 million). Use when the user asks which datasets exist for a language, task, domain, license or format, wants training or evaluation data for a model, asks about a dataset's size, columns or license, or wants counts and statistics about what is on the Hub. Searches by meaning, by keyword, and by structured filters, without downloading any dataset.",
+    "title": "hf-dataset-search",
+    "url": "https://skills.renaissancelabs.eu/skill/hf-dataset-search/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/dataset-quality.md",
+    "text": "Evaluate LLM pre-training and post-training datasets (raw text, SFT/chat/CoT, preference/DPO, and RL/verifiable tasks) using multi-signal quality checks — schema integrity, exact and MinHash LSH near-deduplication, Gopher/FineWeb heuristics, zlib information density, lexical and prompt diversity, PII/secret scanning, post-training diagnostics, and optional train/eval contamination checks — producing a transparent 0-100 quality score and JSON receipt.",
+    "title": "dataset-quality",
+    "url": "https://skills.renaissancelabs.eu/skill/dataset-quality/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/multilingual-dataset-quality.md",
+    "text": "Pharmaceutical-grade (ISO 2859-1 AQL) batch-sampled quality control and multilingual linguistic rubric checker for LLM datasets (local files or Hugging Face Hub), producing a 0-100 score, A-F grade, GMP disposition (RELEASED/QUARANTINE/REJECTED), and transparent Certificate of Analysis.",
+    "title": "multilingual-dataset-quality",
+    "url": "https://skills.renaissancelabs.eu/skill/multilingual-dataset-quality/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/hf-model-search.md",
+    "text": "Find and compare Hugging Face models from a local index of metadata for every public model on the Hub (millions). Use when the user asks which models exist for a task, language, size or license, wants fine-tunes, quantizations or adapters of a given base model, asks how popular or large a model is, or wants counts and statistics about what is on the Hub. Searches by keyword, by meaning and by structured filters, without downloading any model.",
+    "title": "hf-model-search",
+    "url": "https://skills.renaissancelabs.eu/skill/hf-model-search/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/language-probe.md",
+    "text": "Zero-GPU language-readiness probe for Hugging Face base models. Measures tokenizer efficiency (fertility, bytes/token, parity vs. English on parallel text, word fragmentation, sub-character byte tokens) and optionally fetches only the needed input-embedding rows via HTTP range requests to inspect norm ratios, low-norm occurrence rates, and embedding isotropy without downloading full checkpoints. Includes Spearman correlation with permutation p-values against benchmark scores.",
+    "title": "language-probe",
+    "url": "https://skills.renaissancelabs.eu/skill/language-probe/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/benchmark-search.md",
+    "text": "Find, compare and select AI/ML benchmarks from a local searchable federation of evaluation registries and the Papers with Code archive. Use when choosing how to evaluate a model, finding benchmarks by capability, language or modality, checking available evaluation implementations, or drafting an evaluation suite. Includes offline keyword search, optional multilingual semantic retrieval, typed routing, provenance, SQL and a read-only MCP server. Does not run model evaluations.",
+    "title": "benchmark-search",
+    "url": "https://skills.renaissancelabs.eu/skill/benchmark-search/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/metabench.md",
+    "text": "Lean, deterministic evaluation runner and native result-file reader for lm-eval (general) and EuroEval (Swedish/European). Takes one Hugging Face model ID and a plain JSON list of benchmarks, runs both harnesses, and builds one table directly from their own result files with harness versions beside it.",
+    "title": "metabench",
+    "url": "https://skills.renaissancelabs.eu/skill/metabench/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/astrideval.md",
+    "text": "Run, monitor, safely resume and compare AstridEval evaluations of language models on Swedish tasks. Use for AstridEval smoke or full campaigns, saved-run audits and category result tables, including OpenAI-compatible hosted endpoints. This skill uses the upstream runner and grading rules.",
+    "title": "astrideval",
+    "url": "https://skills.renaissancelabs.eu/skill/astrideval/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/grader-audit.md",
+    "text": "Audit reinforcement-learning environments and evaluation graders for split leaks, oracle pass rates, grader crashes on malformed inputs, trivial-reply reward hacking, and (for Lean) vacuous statements and tactic floors. Use before trusting or ingesting an RL environment into a training mix or benchmark, or to generate a verifiable Grader Integrity Receipt JSON.",
+    "title": "grader-audit",
+    "url": "https://skills.renaissancelabs.eu/skill/grader-audit/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/lora-subspace.md",
+    "text": "Analyze weight-delta (LoRA) subspace convergence across independent adapters of the same base model. Discovers cohorts via the local hf-model-search index, downloads only lightweight adapter safetensors, and computes exact low-rank SVD, layer/projection energy localization, effective rank, Frobenius cosine similarity, and Grassmann subspace overlap enriched over random baselines (with within-domain vs. between-domain contrast).",
+    "title": "lora-subspace",
+    "url": "https://skills.renaissancelabs.eu/skill/lora-subspace/"
+  },
+  {
+    "kind": "Skill",
+    "path": "guides/public-release-check.md",
+    "text": "Pre-publication scientific rigor, provenance, and OPSEC audit gate. Always trigger before publishing externally — papers, Hugging Face model/dataset cards, slide decks, websites, blog posts, or releases — to ensure every claim about models, checkpoints, benchmarks, compute, and training data is verified, accurately scoped, openly licensed, and free of unverified claims or internal leaks.",
+    "title": "public-release-check",
+    "url": "https://skills.renaissancelabs.eu/skill/public-release-check/"
+  },
+  {
+    "kind": "Cluster",
+    "path": "guides/berzelius.md",
+    "text": "Sub-skill reference for operating **Berzelius** (Hopper H200 and Ampere A100 partitions).\n\n## 1. System Status & Login Nodes\n\n- **Official status page:** https://www.nsc.liu.se/systemstatus/\n  Always check this first if SSH hangs, refuses connection, or prints *\"This login node is currently not available\"*. During emergency kernel patches or maintenance, NSC may temporarily close login nodes while **running compute jobs remain unaffected**.\n- **Login hostnames:**\n  - **Hopper (load balancer):** `berzelius-hopper.nsc.liu.se`\n  - **Hopper (fixed nodes):** `berzelius-hopper1.nsc.liu.se`, `berzelius-hopper2.nsc.liu.se`\n  - **Ampere (load balancer):** `berzelius.nsc.liu.se`\n  - **Ampere (fixed nodes):** `berzelius1.nsc.liu.se`, `berzelius2.nsc.liu.se`\n\n### Recommended `~/.ssh/config` (with fallback to `hopper2`)\n\n```sshconfig\nHost berzelius\n  HostName berzelius-hopper.nsc.liu.se\n\nHost berzelius-hopper1\n  HostName berzelius-hopper1.nsc.liu.se\n\nHost berzelius-hopper2\n  HostName berzelius-hopper2.nsc.liu.se\n\nHost berzelius-ampere\n  HostName berzelius.nsc.liu.se\n\nHost berzelius berzelius-hopper1 berzelius-hopper2 berzelius-ampere\n  User <your_nsc_user>\n  ServerAliveInterval 60\n  ServerAliveCountMax 5\n  ControlMaster auto\n  ControlPath ~/.ssh/sockets/%r@%h:%p\n  ControlPersist 12h\n```\n\nCreate `~/.ssh/sockets` (`mkdir -p ~/.ssh/sockets && chmod 700 ~/.ssh/sockets`). If a login node restarts and leaves a wedged socket (`ssh` exits `255` even though `ssh -O check berzelius` says `Master running`), reset it:\n\n```bash\nssh -O exit berzelius\nssh berzelius-hopper2\n```\n\n---\n\n## 2. Hardware & Partitions\n\n| Partition | GPUs per Node | VRAM / GPU | Total Node VRAM | Typical Use |\n| :--- | :--- | :---: | :---: | :--- |\n| `berzelius-hopper` | 8× NVIDIA H200 SXM | 141 GB | 1,128 GB | Single-GPU 9B–35B GRPO/vLLM, 8-GPU 70B–763B TP=8 serving & training |\n| `berzelius` (Ampere) | 8× NVIDIA A100 | 40 GB / 80 GB (`fat`) | 320 / 640 GB | Standard GPU training, embeddings, ASR |\n\n---\n\n## 3. Storage, Quotas & Environment Gotchas\n\n- **Check allocation & GPU-hours:**\n  ```bash\n  projinfo -p <project_account>\n  ```\n- **Storage layout:**\n  - `$HOME`: small quota — keep only dotfiles, `~/.ssh`, and lightweight scripts.\n  - `/proj/<project>/users/$USER/`: high-capacity shared project storage for models, datasets, logs, and `HF_HOME`.\n  - `${TMPDIR:-/tmp}`: fast node-local NVMe scratch — always put `TRITON_CACHE_DIR`, `TORCHINDUCTOR_CACHE_DIR`, `FLASHINFER_WORKSPACE_DIR`, and `VLLM_CACHE_ROOT` here so JIT compilation never hammers the shared filesystem or fills `$HOME`.\n- **CUDA & `ninja` for `vLLM` / FlashInfer / DeepGEMM:**\n  On Berzelius Hopper, always load the CUDA module and prepend your venv `bin/` to `PATH` (otherwise `vLLM` workers fail during FlashInfer/DeepGEMM warmup with `FileNotFoundError: 'ninja'` or missing `nvcc`):\n  ```bash\n  module load buildenv-gcccuda/12.9.1-gcc11\n  export CUDA_HOME=\"$(dirname \"$(dirname \"$(command -v nvcc)\")\")\"\n  export PATH=\"/proj/<project>/users/$USER/cache/venvs/<venv>/bin:$PATH\"\n  ```\n- **Fast Hugging Face downloads:** Set `export HF_XET_HIGH_PERFORMANCE=1` (preferred over deprecated `HF_HUB_ENABLE_HF_TRANSFER`).\n\n---\n\n## 4. SLURM Template (Berzelius Hopper — 1× or 8× H200)\n\n```bash\n#!/usr/bin/env bash\n#SBATCH --job-name=my-h200-job\n#SBATCH --account=<project_account>\n#SBATCH --partition=berzelius-hopper\n#SBATCH --nodes=1\n#SBATCH --gpus=1          # or 8 for full-node TP=8\n#SBATCH -c 14             # ~14 CPUs per GPU (112 for 8 GPUs)\n#SBATCH --mem=180G        # or --mem=0 for full node\n#SBATCH --time=04:00:00\n#SBATCH --output=/proj/<project>/users/$USER/logs/%x-%j.out\n#SBATCH --error=/proj/<project>/users/$USER/logs/%x-%j.err\n\nset -euo pipefail\nBASE=\"/proj/<project>/users/$USER\"\nVENV=\"$BASE/cache/venvs/<venv>/bin\"\n\nmodule load buildenv-gcccuda/12.9.1-gcc11 || true\nif command -v nvcc >/dev/null 2>&1; then\n  export CUDA_HOME=\"$(dirname \"$(dirname \"$(command -v nvcc)\")\")\"\nfi\nexport PATH=\"$VENV:$PATH\"\nexport HF_HOME=\"$BASE/cache/hf\"\nexport HF_XET_HIGH_PERFORMANCE=1\nexport VLLM_WORKER_MULTIPROC_METHOD=spawn\n\nLOCAL_CACHE=\"${TMPDIR:-/tmp}/${USER}_cache_${SLURM_JOB_ID:-local}\"\nmkdir -p \"$LOCAL_CACHE\"/{triton,inductor,flashinfer,vllm}\nexport TRITON_CACHE_DIR=\"$LOCAL_CACHE/triton\"\nexport TORCHINDUCTOR_CACHE_DIR=\"$LOCAL_CACHE/inductor\"\nexport FLASHINFER_WORKSPACE_DIR=\"$LOCAL_CACHE/flashinfer\"\nexport VLLM_CACHE_ROOT=\"$LOCAL_CACHE/vllm\"\n```\n\nUseful monitoring commands:\n```bash\nsqueue -u $USER -o \"%.10i %.22j %.4t %.10M %.10l %.14R %.20S\"\nsacct -j <jobid> --format=JobID,JobName%22,State,ExitCode,Elapsed,Start,End -n\n```",
+    "title": "Berzelius (NAISS / NSC, Linköping University)",
+    "url": "https://github.com/RenaissanceLabs-EU/skills/blob/64e36af451411ae0a890f735cb4a69dd598e8642/supercomputers/references/berzelius.md"
+  },
+  {
+    "kind": "Cluster",
+    "path": "guides/lumi.md",
+    "text": "Sub-skill reference for operating **LUMI** (AMD Instinct MI250X GPU supercomputer).\n\n## 1. System Status & Login\n\n- **Official status page:** https://status.lumi-supercomputer.eu/\n- **Documentation:** https://docs.lumi-supercomputer.eu/\n- **Login host:** `lumi.csc.fi` (SSH key auth — upload your `ed25519` public key via MyCSC).\n\n```sshconfig\nHost lumi\n  HostName lumi.csc.fi\n  User <your_lumi_user>\n  IdentityFile ~/.ssh/<your_lumi_ed25519_key>\n  IdentitiesOnly yes\n  ServerAliveInterval 60\n  ServerAliveCountMax 5\n  ControlMaster auto\n  ControlPath ~/.ssh/sockets/%r@%h:%p\n  ControlPersist 12h\n```\n\n---\n\n## 2. Hardware & Partitions\n\nEach LUMI-G node has **4× AMD Instinct MI250X** packages = **8 logical GCDs** (`64 GB HBM2e` per GCD, `512 GB` GPU memory per node) and 64 AMD EPYC Trento cores.\n\n| Partition | Allocation Unit | Typical Use |\n| :--- | :--- | :--- |\n| `dev-g` | 1–8 GCDs (short walltime, ≤3h) | Quick debugging, container smoke tests |\n| `small-g` | 1–8 GCDs (`--gpus-per-node=1..8`, ~7 CPUs & 60 GB RAM per GCD) | Single-GCD evals, LoRA/GRPO, small vLLM serving |\n| `standard-g` | Whole nodes (`--gpus-per-node=8`, `--exclusive`) | Multi-node pretraining, FSDP/DeepSpeed, large MoE |\n\nCheck your project quota and storage:\n```bash\nlumi-workspaces\n```\n\n---\n\n## 3. Storage & Container Rules (Critical on LUMI)\n\n- **Never install large Python venvs directly on `/project` or `/scratch` (Lustre metadata/inode limits)!** Always run PyTorch / `vLLM` / ROCm workloads inside a **Singularity / Apptainer `.sif` container** (or `cotainr` / LUMI AI Factory containers).\n- **Storage tiers:**\n  - `/flash/project_<id>/`: fast NVMe Lustre (best for active datasets, caches, eval runs; subject to purge policy).\n  - `/scratch/project_<id>/`: large capacity Lustre (checkpoints, containers `.sif`).\n  - `/projappl/project_<id>/`: small shared software/scripts (do not put datasets or checkpoints here).\n- **Mandatory bind mounts for `singularity exec`:**\n  ```bash\n  -B /pfs,/scratch,/flash,/project,/projappl,/appl,/opt/cray,/var/spool/slurmd\n  ```\n- **GPU-to-CPU / NIC binding:** On multi-GCD `standard-g` jobs, set `ROCR_VISIBLE_DEVICES` and CPU affinity (`--cpu-bind`) per LUMI's `select_gpu` wrapper so each GCD talks to its local NUMA domain and Slingshot NIC.\n\n---\n\n## 4. SLURM Template (LUMI `small-g` — 1× MI250X GCD + Singularity)\n\n```bash\n#!/usr/bin/env bash\n#SBATCH --job-name=lumi-vllm-eval\n#SBATCH --account=project_<id>\n#SBATCH --partition=small-g\n#SBATCH --nodes=1\n#SBATCH --gpus-per-node=1\n#SBATCH --ntasks-per-node=1\n#SBATCH --cpus-per-task=7\n#SBATCH --mem=60G\n#SBATCH --time=03:00:00\n#SBATCH --output=/flash/project_<id>/users/$USER/logs/%x-%j.out\n#SBATCH --error=/flash/project_<id>/users/$USER/logs/%x-%j.err\n\nset -euo pipefail\nmodule purge\n\nROOT=\"/flash/project_<id>/users/$USER/work\"\nCONTAINER=\"/scratch/project_<id>/containers/<rocm-pytorch>.sif\"\nmkdir -p \"$ROOT/cache\"/{hf,tmp,triton,vllm,xdg}\n\nexport HF_HOME=\"$ROOT/cache/hf\"\nexport TMPDIR=\"$ROOT/cache/tmp\"\nexport TRITON_CACHE_DIR=\"$ROOT/cache/triton\"\nexport VLLM_CACHE_ROOT=\"$ROOT/cache/vllm\"\nexport XDG_CACHE_HOME=\"$ROOT/cache/xdg\"\n\nsrun singularity exec \\\n  -B /pfs,/scratch,/flash,/project,/projappl,/appl,/opt/cray,/var/spool/slurmd \\\n  \"$CONTAINER\" bash -c \"\n    set -euo pipefail\n    python3 -c 'import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))'\n  \"\n```",
+    "title": "LUMI (EuroHPC / CSC, Kajaani, Finland)",
+    "url": "https://github.com/RenaissanceLabs-EU/skills/blob/64e36af451411ae0a890f735cb4a69dd598e8642/supercomputers/references/lumi.md"
+  },
+  {
+    "kind": "Cluster",
+    "path": "guides/leonardo.md",
+    "text": "Sub-skill reference for operating **Leonardo** (CINECA's Booster NVIDIA A100 supercomputer).\n\n## 1. System Status & Certificate Login (`step ssh`)\n\n- **Official status page:** https://status.hpc.cineca.it/\n- **User guide:** https://docs.hpc.cineca.it/hpc/leonardo.html\n- **Login host:** `login.leonardo.cineca.it`\n- **Authentication:** Leonardo uses **12-hour short-lived SSH certificates** issued via `step` (Smallstep CLI) + CINECA's 2FA/OIDC flow. You must refresh your certificate every 12 hours before `ssh leonardo` works:\n\n```bash\n# Refresh 12-hour CINECA SSH certificate (opens browser / 2FA):\nstep ssh login '<your-cineca-email>' --provisioner cineca-hpc\n\n# Verify active certificate TTL:\nssh-add -L\n\n# Connect:\nssh leonardo\n```\n\nRecommended `~/.ssh/config`:\n```sshconfig\nHost leonardo\n  HostName login.leonardo.cineca.it\n  User <your_cineca_user>\n  ServerAliveInterval 60\n  ServerAliveCountMax 5\n  ControlMaster auto\n  ControlPath ~/.ssh/sockets/%r@%h:%p\n  ControlPersist 12h\n```\n\n---\n\n## 2. Hardware, Partitions & Quotas\n\nEach Leonardo **Booster** node has **4× NVIDIA A100 SXM4 (64 GB)** = `256 GB` GPU VRAM per node, 32 Intel Xeon Ice Lake cores, and 512 GB RAM.\n\n| Partition | Scope | Typical Use |\n| :--- | :--- | :--- |\n| `boost_usr_prod` | Production GPU nodes (1–4 GPUs/node, multi-node) | Training, RLVR, evaluations |\n| `boost_usr_prod` + `--qos=boost_qos_dbg` | Debug QoS (short walltime, ≤30m, fast queue) | Smoke tests, environment checks |\n| `boost_usr_prod` + `--qos=boost_qos_lprod` | Large multi-node runs | Multi-node distributed training |\n\nCheck your budget / remaining GPU-hours:\n```bash\nsaldo -b\n```\n\n---\n\n## 3. Critical Leonardo Gotcha: Compute Nodes Are Offline!\n\n**Leonardo compute nodes have NO outbound internet access.** Any script that tries to download a Hugging Face model, dataset, or `pip`/`uv` package inside `sbatch` will hang or fail with DNS/connection errors.\n\n**Mandatory workflow:**\n1. **On the login node** (or CINECA data mover), pre-download all models, datasets, and wheels into `$WORK` or `$SCRATCH`:\n   ```bash\n   export HF_HOME=\"$WORK/hf_cache\"\n   python3 -c \"from huggingface_hub import snapshot_download; snapshot_download('org/model-id')\"\n   ```\n2. **Inside every SLURM script**, force offline mode:\n   ```bash\n   export HF_HOME=\"$WORK/hf_cache\"\n   export HF_HUB_OFFLINE=1\n   export TRANSFORMERS_OFFLINE=1\n   export HF_DATASETS_OFFLINE=1\n   ```\n3. **Storage tiers:**\n   - `$HOME`: small backed-up storage (scripts, dotfiles).\n   - `$WORK` (`/leonardo_work/<project>`): large shared project storage (models, datasets, venvs, containers).\n   - `$SCRATCH` (`/leonardo_scratch/large/userexternal/$USER` or `fast/<project>`): high-throughput scratch for checkpoints and temporary outputs (subject to 40-day purge).\n\n---\n\n## 4. SLURM Template (Leonardo Booster — 4× A100 64 GB, Offline-Safe)\n\n```bash\n#!/usr/bin/env bash\n#SBATCH --job-name=leo-a100-job\n#SBATCH --account=<cineca_project>\n#SBATCH --partition=boost_usr_prod\n#SBATCH --nodes=1\n#SBATCH --ntasks-per-node=1\n#SBATCH --cpus-per-task=32\n#SBATCH --gres=gpu:4\n#SBATCH --mem=400G\n#SBATCH --time=04:00:00\n#SBATCH --output=%x-%j.out\n#SBATCH --error=%x-%j.err\n\nset -euo pipefail\nmodule purge\nmodule load profile/deeplrn\nmodule load cuda/12.3\n\nexport HF_HOME=\"$WORK/hf_cache\"\nexport HF_HUB_OFFLINE=1\nexport TRANSFORMERS_OFFLINE=1\nexport HF_DATASETS_OFFLINE=1\nexport TRITON_CACHE_DIR=\"${TMPDIR:-$SCRATCH}/triton_${SLURM_JOB_ID}\"\nmkdir -p \"$TRITON_CACHE_DIR\"\n\nsource \"$WORK/venvs/<venv>/bin/activate\"\npython3 train.py\n```",
+    "title": "Leonardo (EuroHPC / CINECA, Bologna, Italy)",
+    "url": "https://github.com/RenaissanceLabs-EU/skills/blob/64e36af451411ae0a890f735cb4a69dd598e8642/supercomputers/references/leonardo.md"
+  },
+  {
+    "kind": "Recipe",
+    "path": "guides/gemma-4-12b-sv-hemma-v0.1.md",
+    "text": "Apply the Hemma Swedish SFT brand to Google's Gemma 4 12B Instruct on 27,119 curated, open-licensed Swedish and replay examples (RenaissanceLabsEU/hemma-sv-sft-v0.2) in ~1h 40m on a single 32 GB Apple M5 MacBook. Held-out validation loss drops from 4.319 to 1.059 (−3.26 nats), Swedish grammaticality on all 16 Tarnyd/sv-blimp phenomena jumps from 87.5% (56/64) to 95.3% (61/64), and we export both 4-bit MLX weights and on-device Q4_K_M / Q6_K GGUF files using llama.cpp 1.0.0.",
+    "title": "Hemma on Gemma 4 12B: Pushing Swedish grammar to 95.3% Sv-BLiMP at home",
+    "url": "https://learn.renaissancelabs.eu/recipes/gemma-4-12b-sv-hemma-v0.1/"
+  },
+  {
+    "kind": "Recipe",
+    "path": "guides/inkling-2-mini-sv-hemma-v0.1.md",
+    "text": "Apply the Hemma Swedish SFT recipe (hemma-sv-sft-v0.2) to Thinking Machines' Apache-2.0 Inkling-2-Mini (26.4B-total looped MoE) in just 27 minutes on a 32 GB Apple M5 MacBook. By keeping the NVFP4/MXFP8 routed experts frozen, training attention LoRA on the top 4 layers (1.11M trainable params = 0.004%), and filtering sequences to <=500 tokens with mlx_lm's exact ChatDataset to prevent mask_prompt NaN, validation loss drops from 1.451 to 0.731 (best, step 400) / 0.867 (step 2,000), Sv-BLiMP climbs from 89.1% to 92.2% (+3.1 pp), and creative Swedish agreement errors disappear.",
+    "title": "Hemma on Inkling-2-Mini: Fine-tuning a 26.4B MoE for Swedish in 27 minutes at home",
+    "url": "https://learn.renaissancelabs.eu/recipes/inkling-2-mini-sv-hemma-v0.1/"
+  },
+  {
+    "kind": "Recipe",
+    "path": "guides/oellm-9b-threeway-dpo.md",
+    "text": "Take a supervised fine-tuned 9B model and tune it on pairs of preferred and rejected answers. One epoch, every weight updated, 32 GPUs, under two days.",
+    "title": "Full-weight DPO on 1.4 million preference pairs",
+    "url": "https://learn.renaissancelabs.eu/recipes/oellm-9b-threeway-dpo/"
+  },
+  {
+    "kind": "Recipe",
+    "path": "guides/prelude-9b-hallucination-r2.md",
+    "text": "Take a 9B model that invents an answer for 98% of made-up names. Fine-tune it on honest answers for 12 minutes, then run a short DPO round on its own mistakes. Fabrication falls to 2%.",
+    "title": "SFT warm start, then on-policy DPO, against hallucination",
+    "url": "https://learn.renaissancelabs.eu/recipes/prelude-9b-hallucination-r2/"
+  },
+  {
+    "kind": "Recipe",
+    "path": "guides/prelude-9b-sv-hemma-v0.1.md",
+    "text": "Fine-tune OpenEuroLLM's 9.1B Prelude-SFT-Propella-Excellent-v0.2 on 10,023 curated, open-licensed Swedish examples in 50 minutes on a single 32 GB Apple M5 MacBook using 4-bit MLX QLoRA. Validation loss drops from 2.242 to 1.434 (−0.81 nats), garbled Swedish spelling and word-fusion bugs disappear on qualitative probes, and both Swedish JSON keys and non-editing controls stay intact. This is Part 1 — we publish both ready-to-run 4-bit MLX weights and unfused LoRA adapters so we can continue training in Part 2.",
+    "title": "Hemma v0.1: Training a 9B Swedish model at home on an Apple M5 laptop",
+    "url": "https://learn.renaissancelabs.eu/recipes/prelude-9b-sv-hemma-v0.1/"
+  },
+  {
+    "kind": "Recipe",
+    "path": "guides/prelude-9b-sv-hemma-v0.2.md",
+    "text": "Part 2 scales our home-forged Prelude 9B Swedish fine-tune to the 27,119-row hemma-sv-sft-v0.2 dataset (2,000 steps, 664.0k supervised tokens, ~1h 35m on Apple M5) with 100% matched hyperparameters against Gemma 4 12B Hemma v0.1. Held-out validation loss drops from 1.815 to 0.869 at step 1,200 (−0.946 nats), Swedish Facts improves from 10.0% to 13.3%, everyday Swedish emails become completely natural, and we document the exact SentencePiece SFT special-token patch required to export clean Prelude GGUF files for Ollama and llama.cpp.",
+    "title": "Hemma v0.2 (Part 2): Prelude 9B on expanded Swedish data + on-device GGUF",
+    "url": "https://learn.renaissancelabs.eu/recipes/prelude-9b-sv-hemma-v0.2/"
+  },
+  {
+    "kind": "Recipe",
+    "path": "guides/swedish-decision-qwen3-1.7b-mlx.md",
+    "text": "Fine-tune a 4-bit Qwen3-1.7B model on 2,731 Swedish agency decision tasks in six minutes on an Apple M5 laptop, then fit a single scalar temperature on a separate calibration split. Frozen holdout accuracy rises from 34.0% to 53.8% (+19.7pp), uncertainty handling jumps +65.7pp to 78.1%, and calibration error (ECE-10) is cut more than in half from 0.184 to 0.080.",
+    "title": "Single-token MLX LoRA and temperature scaling for calibrated Swedish agency decisions",
+    "url": "https://learn.renaissancelabs.eu/recipes/swedish-decision-qwen3-1.7b-mlx/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-prelude-9b-sv-hemma-v0.1.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — SFT\n- Base model — openeurollm/Prelude-SFT-Propella-Excellent-v0.2\n- Hardware — Apple M5 (32 GB)\n- Dataset — hemma-sv-sft-v0.1\n- Status — done\n- Val start — 2.242\n- Val best — 1.434\n- Hf url — https://huggingface.co/RenaissanceLabsEU/prelude-9b-sv-hemma-v0.1",
+    "title": "prelude-9b-sv-hemma-v0.1",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/prelude-9b-sv-hemma-v0.1/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-gemma-4-12b-sv-hemma-v0.1.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — SFT\n- Base model — google/gemma-4-12B-it\n- Hardware — Apple M5 (32 GB)\n- Dataset — hemma-sv-sft-v0.2\n- Status — done\n- Val start — 4.319\n- Val best — 1.059\n- Hf url — https://huggingface.co/naiss-se/gemma-4-12b-sv-hemma-v0.1",
+    "title": "gemma-4-12b-sv-hemma-v0.1",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/gemma-4-12b-sv-hemma-v0.1/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-prelude-9b-sv-hemma-v0.2.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — SFT\n- Base model — openeurollm/Prelude-SFT-Propella-Excellent-v0.2\n- Hardware — Apple M5 (32 GB)\n- Dataset — hemma-sv-sft-v0.2\n- Status — done\n- Val start — 1.815\n- Val best — 0.869\n- Hf url — https://huggingface.co/naiss-se/prelude-9b-sv-hemma-v0.2",
+    "title": "prelude-9b-sv-hemma-v0.2",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/prelude-9b-sv-hemma-v0.2/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-inkling-2-mini-sv-hemma-v0.1.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — SFT\n- Base model — thinkingmachines/Inkling-2-Mini\n- Hardware — Apple M5 (32 GB)\n- Dataset — hemma-sv-sft-v0.2 (<=500 tok)\n- Status — done\n- Val start — 1.451\n- Val best — 0.731\n- Hf url — https://huggingface.co/RenaissanceLabsEU/inkling-2-mini-sv-hemma-v0.1",
+    "title": "inkling-2-mini-sv-hemma-v0.1",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/inkling-2-mini-sv-hemma-v0.1/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-lfm3-1.7b-sv-hemma-v0.1.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — SFT\n- Base model — LiquidAI/LFM3-1.7B\n- Hardware — Apple M5 (32 GB)\n- Dataset — hemma-sv-sft-v0.2\n- Status — done\n- Val start — 1.968\n- Val best — 1.23",
+    "title": "lfm3-1.7b-sv-hemma-v0.1",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/lfm3-1.7b-sv-hemma-v0.1/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-a3b-sv-hemma-v0.4-s1-sft.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — SFT\n- Base model — Qwen/Qwen4-35B-A3B\n- Hardware — Berzelius 1x H200\n- Dataset — hemma-sv-sft-v0.4 (QC RELEASED 94/100)\n- Status — done\n- Val start — 1.5875\n- Val best — 0.9954",
+    "title": "qwen4-35b-a3b-sv-hemma-v0.4-s1-sft",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s1-sft/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-a3b-sv-hemma-v0.4-s2-dpo.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — DPO\n- Base model — qwen4-35b-a3b-sv-hemma-v0.4-s1-sft\n- Hardware — Berzelius 1x H200\n- Dataset — dpo-swedish-interpreted + grammaticality + svensk-konstitution\n- Status — done\n- Val start — 0.3624\n- Val best — 0.2542",
+    "title": "qwen4-35b-a3b-sv-hemma-v0.4-s2-dpo",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s2-dpo/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-a3b-sv-hemma-v0.4-s3-rlvr.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — qwen4-35b-a3b-sv-hemma-v0.4-s2-dpo\n- Hardware — Berzelius 1x H200\n- Dataset — naiss-se/svenska-rl (121 Swedish typed_answer envs)\n- Status — done",
+    "title": "qwen4-35b-a3b-sv-hemma-v0.4-s3-rlvr",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s3-rlvr/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-sv-embed-synth-250k-gemma4.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Synth\n- Base model — google/gemma-4-31B-it\n- Hardware — Berzelius 2x H200\n- Dataset — Swedish Seed Corpora (ofda clean + dynaword + idioms)\n- Status — done",
+    "title": "sv-embed-synth-250k-gemma4",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/sv-embed-synth-250k-gemma4/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-sv-embed-ablation-3way-v1.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Embed\n- Base model — Qwen3-0.6B / Harrier-0.6B / SagaEmbed-0.4B\n- Hardware — Berzelius 4x H200\n- Dataset — synth_sv_pairs_qc (250k) + DDSC Nordic (250k)\n- Status — done",
+    "title": "sv-embed-ablation-3way-v1",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/sv-embed-ablation-3way-v1/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-sv-decision-tier0-calibrated-v2.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Decision-T0\n- Base model — SagaEmbed/saga-embed_v1\n- Hardware — Berzelius 1x H200\n- Dataset — sven-myndighet clean_v2 (excl. JO/COURTS/PII)\n- Status — done",
+    "title": "sv-decision-tier0-calibrated-v2",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/sv-decision-tier0-calibrated-v2/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-sv-decision-tier1-kev4b-v2.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Decision-T1\n- Base model — Qwen/Qwen3.5-4B\n- Hardware — Berzelius 1x H200\n- Dataset — sven-myndighet clean_v2 (excl. JO/COURTS/PII)\n- Status — done",
+    "title": "sv-decision-tier1-kev4b-v2",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/sv-decision-tier1-kev4b-v2/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-a3b-sv-hemma-v0.4-s3b-agency.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — qwen4-35b-a3b-sv-hemma-v0.4-s3-rlvr\n- Hardware — Berzelius 1x H200\n- Dataset — naiss-se/svenska-rl (43 Swedish government agency & office envs)\n- Status — done",
+    "title": "qwen4-35b-a3b-sv-hemma-v0.4-s3b-agency",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s3b-agency/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-prelude-long-9b-sv-hemma-v0.4-s1-sft.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — SFT\n- Base model — openeurollm/prelude-long\n- Hardware — Berzelius 1x H200\n- Dataset — hemma-sv-sft-v0.4 (QC RELEASED 94/100)\n- Status — done\n- Val start — 0.8243\n- Val best — 0.7612",
+    "title": "prelude-long-9b-sv-hemma-v0.4-s1-sft",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/prelude-long-9b-sv-hemma-v0.4-s1-sft/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-prelude-long-9b-sv-hemma-v0.4-s2-dpo.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — DPO\n- Base model — prelude-long-9b-sv-hemma-v0.4-s1-sft\n- Hardware — Berzelius 1x H200\n- Dataset — dpo-swedish-interpreted + grammaticality + svensk-konstitution\n- Status — done\n- Val start — 0.2605\n- Val best — 0.1195",
+    "title": "prelude-long-9b-sv-hemma-v0.4-s2-dpo",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/prelude-long-9b-sv-hemma-v0.4-s2-dpo/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-sv-embed-v2-flagship-and-tiny.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Embed-v2\n- Base model — SagaEmbed-0.4B + Qwen3-0.6B + mmBERT-307M\n- Hardware — Berzelius 4x H200\n- Dataset — synth_sv_pairs_qc (214k) + DDSC Nordic (250k)\n- Status — running",
+    "title": "sv-embed-v2-flagship-and-tiny",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/sv-embed-v2-flagship-and-tiny/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-sv-decision-3tier-gemma31b-cascade.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Decision-T2\n- Base model — Tier0 (0.4B) -> Tier1 (Qwen3.5-4B) -> Tier2 (Gemma-4-31B-it)\n- Hardware — Berzelius 2x H200\n- Dataset — sven-myndighet clean_v2 heldout (5,949 Qs, excl. JO/COURTS/PII)\n- Status — done",
+    "title": "sv-decision-3tier-gemma31b-cascade",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/sv-decision-3tier-gemma31b-cascade/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-a3b-sv-hemma-v0.5-direct-rl.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — Qwen/Qwen4-35B-A3B\n- Hardware — Berzelius 1x H200\n- Dataset — naiss-se/svenska-rl (43 Swedish government agency & office envs)\n- Status — done\n- Hf url — https://huggingface.co/naiss-se/hemma-qwen4-35b-a3b-v0.5",
+    "title": "qwen4-35b-a3b-sv-hemma-v0.5-direct-rl",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.5-direct-rl/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-sv-decision-tier2-gemma4-31b-v2.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Decision-T2-FT\n- Base model — google/gemma-4-31B-it\n- Hardware — Berzelius 1x H200\n- Dataset — sven-myndighet clean_v2 (excl. JO/COURTS/PII) + whatif.jsonl eval\n- Status — done",
+    "title": "sv-decision-tier2-gemma4-31b-v2",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/sv-decision-tier2-gemma4-31b-v2/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-prelude-long-9b-sv-hemma-v0.4-s3c-rl.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — prelude-long-9b-sv-hemma-v0.4-s2-dpo\n- Hardware — Berzelius 1x H200\n- Dataset — svenska-agency-rl-v1 (5 envs + 1k Real-Doc RAG) + CascadeRLJudge\n- Status — done\n- Hf url — https://huggingface.co/naiss-se/hemma-prelude-9b-v0.4",
+    "title": "prelude-long-9b-sv-hemma-v0.4-s3c-rl",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/prelude-long-9b-sv-hemma-v0.4-s3c-rl/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-a3b-sv-hemma-v0.5-s3c-rl.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — qwen4-35b-a3b-sv-hemma-v0.5-direct-rl\n- Hardware — Berzelius 1x H200\n- Dataset — svenska-agency-rl-v1 (5 envs + 1k Real-Doc RAG) + CascadeRLJudge\n- Status — running",
+    "title": "qwen4-35b-a3b-sv-hemma-v0.5-s3c-rl",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.5-s3c-rl/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-inkling-2-mini-sv-hemma-v0.5-s3c-rl.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — thinkingmachines/Inkling-2-Mini\n- Hardware — Berzelius 1x H200\n- Dataset — svenska-agency-rl-v1 (5 envs + 1k Real-Doc RAG) + CascadeRLJudge\n- Status — running",
+    "title": "inkling-2-mini-sv-hemma-v0.5-s3c-rl",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/inkling-2-mini-sv-hemma-v0.5-s3c-rl/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-rsi-kernel-gym-h200-v1.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RSI-Kernel\n- Base model — Qwen/Qwen4-35B-A3B\n- Hardware — Berzelius 2x H200\n- Dataset — naiss-se/reward-sh (KernelGym H200 Physical Triton/CUDA Bench)\n- Status — done",
+    "title": "qwen4-35b-rsi-kernel-gym-h200-v1",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-rsi-kernel-gym-h200-v1/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-rsi-kernel-gym-h200-v2.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RSI-Kernel\n- Base model — qwen4-35b-rsi-kernel-gym-h200-v1\n- Hardware — Berzelius 2x H200\n- Dataset — naiss-se/reward-sh (KernelGym Iter 2: MoE, Gated DeltaNet, Cross-Entropy, RoPE)\n- Status — done",
+    "title": "qwen4-35b-rsi-kernel-gym-h200-v2",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-rsi-kernel-gym-h200-v2/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-prelude-long-9b-sv-hemma-v0.4-s3d.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — prelude-long-9b-sv-hemma-v0.4-s3c-rl\n- Hardware — Berzelius 1x H200\n- Dataset — svenska-agency-rl-v1 (Entity-Intake + Grammar + Constraints + Real-Doc RAG) + CascadeRLJudge\n- Status — done",
+    "title": "prelude-long-9b-sv-hemma-v0.4-s3d",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/prelude-long-9b-sv-hemma-v0.4-s3d/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-gemma-4-12b-sv-hemma-v0.5-s3c-rl.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — google/gemma-4-12B-it\n- Hardware — Berzelius 1x H200\n- Dataset — svenska-agency-rl-v1 (7 envs + 1k Real-Doc RAG) + svenska-rl (43 envs) + CascadeRLJudge\n- Status — done\n- Hf url — https://huggingface.co/naiss-se/hemma-gemma-4-12b-v0.5",
+    "title": "gemma-4-12b-sv-hemma-v0.5-s3c-rl",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/gemma-4-12b-sv-hemma-v0.5-s3c-rl/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-prelude-base-9b-sv-hemma-v0.5-rl.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — openeurollm/prelude-base\n- Hardware — Berzelius 1x H200\n- Dataset — Light Chat SFT (150 steps) -> svenska-agency-rl-v1 (7 envs) + svenska-rl (43 envs) + CascadeRLJudge\n- Status — done",
+    "title": "prelude-base-9b-sv-hemma-v0.5-rl",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/prelude-base-9b-sv-hemma-v0.5-rl/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-gemma-4-12b-sv-hemma-v0.6.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — Delta-SFT+RLVR\n- Base model — naiss-se/hemma-gemma-4-12b-v0.5\n- Hardware — Berzelius 1x H200\n- Dataset — data_v06_knowledge (5.4k: 1.6k Swedish Wikipedia QA + 800 Civic Index + 800 MedQA-SV + 600 Clean SV + 1.6k Replay) + naiss-se/svenska-rl\n- Status — done\n- Val start — 4.5566\n- Val best — 2.7533\n- Hf url — https://huggingface.co/naiss-se/hemma-gemma-4-12b-v0.6",
+    "title": "gemma-4-12b-sv-hemma-v0.6",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/gemma-4-12b-sv-hemma-v0.6/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-qwen4-35b-a3b-sv-hemma-v0.6.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — naiss-se/hemma-qwen4-35b-a3b-v0.5\n- Hardware — Berzelius 1x H200\n- Dataset — 243 naiss-se/svenska-rl envs + 238 live Kolada v3/SCB v2 tasks + 7 SOTA agency verifiers + Ting CascadeRLJudge\n- Status — done",
+    "title": "qwen4-35b-a3b-sv-hemma-v0.6",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.6/"
+  },
+  {
+    "kind": "Run",
+    "path": "guides/run-gemma-4-12b-sv-hemma-v0.7.md",
+    "text": "- Source — NAISS Hemma run archive on Learn\n- Stage — RLVR\n- Base model — naiss-se/hemma-gemma-4-12b-v0.6\n- Hardware — Berzelius 1x H200\n- Dataset — 243 naiss-se/svenska-rl envs + 238 live Kolada v3/SCB v2 tasks + 7 SOTA agency verifiers + Ting CascadeRLJudge\n- Status — done",
+    "title": "gemma-4-12b-sv-hemma-v0.7",
+    "url": "https://learn.renaissancelabs.eu/runs/naiss/gemma-4-12b-sv-hemma-v0.7/"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-quality-audit.md",
+    "text": "## Test\n\nDraw a blinded sample from both kept and rejected documents, stratified by source and language. Label usable text, near duplicates and errors. Compare two cutoffs on the same review set, then train equal-token pilots on each mix.\n\n## Measure\n\nReport precision among kept documents and recall of usable documents by group. Weight by sampling probability if you oversampled rejects. Confirm the choice on fresh downstream tasks.\n\n## Comparison\n\n[Hugging Face · FineWeb · Fig. 6 discussion](https://arxiv.org/pdf/2406.17557#page=6)\n\n2019-18 Common Crawl snapshot after base filtering and deduplication. Each bar is a separate filtering choice.\n\nThe combined rules without terminal punctuation outperformed that rule alone on HellaSwag while discarding fewer tokens. Removal rates are approximate and do not measure precision or recall.",
+    "title": "How do I know if my training data is good enough?",
+    "url": "https://learn.renaissancelabs.eu/research/#quality-audit"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-leak-check.md",
+    "text": "## Test\n\nGroup source documents before splitting. Search training text for exact and near matches to validation passages. Review candidate matches without scores, then evaluate the same checkpoint on overlapping and clean slices.\n\n## Measure\n\nCompare matched examples of similar length and difficulty. A gap motivates an independent holdout. It cannot prove memorization.\n\n## Comparison\n\n[Meta · Llama 3 · Table 15](https://arxiv.org/pdf/2407.21783#page=34)\n\nLlama 3 405B · Selected benchmarks. Compare estimated score inflation with the fraction flagged by 8-gram overlap.\n\nMeta chose thresholds per dataset to maximize significant estimated gains. Overlap is a warning signal. This comparison cannot establish memorization.",
+    "title": "Is my validation score inflated by training data overlap?",
+    "url": "https://learn.renaissancelabs.eu/research/#leak-check"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-synthetic-data.md",
+    "text": "## Test\n\nTrain a small model on text from a synthetic grammar with known rare constructions. Across five generations, replace the data entirely, keep a random quarter of the original examples, or reserve the same space for rare constructions. Match training tokens and repeat across seeds.\n\n## Measure\n\nTrack likelihood on a frozen sample of the original distribution, recall of rare constructions and duplication per generation. Compare against repeated training on original data alone.\n\n## Comparison\n\n[Gerstgrasser et al. · Table 2](https://arxiv.org/pdf/2404.01413#page=21)\n\nFourth training generation. Compare retaining the growing pool with replacing it by synthetic data. Lower cross-entropy is better.\n\nGrowing the replacement set controls for size in the 9M experiment. Neither setup identifies an optimal percentage of human text.",
+    "title": "How much human data should survive each round of synthetic training?",
+    "url": "https://learn.renaissancelabs.eu/research/#synthetic-data"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-filter-dialects.md",
+    "text": "## Test\n\nAsk local readers to rate a stratified sample before and after filtering. Compare a global threshold with thresholds matched for retention within each dialect.\n\n## Measure\n\nReport false rejection by dialect at equal overall acceptance, with reader disagreement.\n\n## Comparison\n\n[Dodge et al. · C4 · §5](https://arxiv.org/pdf/2104.08758#page=7)\n\nEstimated exclusion rates under the C4 blocklist. Categories are document-level dialect classifier assignments.\n\nThe disparity warrants a manual audit. Classifier labels cannot identify the writer or tell us how much useful content was lost.",
+    "title": "Which groups lose useful data when I filter a corpus?",
+    "url": "https://learn.renaissancelabs.eu/research/#filter-dialects"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-dup-local.md",
+    "text": "## Test\n\nCompare document deduplication with paragraph deduplication on regional manuals. Match the retained token budget and train two small models.\n\n## Measure\n\nScore held-out regional exceptions separately from shared rules and measure copied passages.\n\n## Related evidence\n\n[DataComp-LM · Table 17](https://arxiv.org/pdf/2406.11794#page=61)\n\n1B scale · Four separate deduplication choices on a 76B-token crawl. Inspect removal and benchmark scores together.\n\nThe aggregate CORE score cannot show which regional exceptions were lost. Audit a regional holdout before adopting a filter.",
+    "title": "When do near duplicates teach useful regional differences?",
+    "url": "https://learn.renaissancelabs.eu/research/#dup-local"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-filter-age.md",
+    "text": "## Test\n\nFreeze a classifier at one crawl date. Label samples from three later crawls and compare its rankings with a refreshed model on the same pages.\n\n## Measure\n\nTrack precision among retained pages and recall of newly introduced formats at fixed volume.\n\n## Related evidence\n\n[Time Waits for No One! · Table 2](https://arxiv.org/pdf/2111.07408#page=6)\n\nTemporal degradation scores for classifiers evaluated on text from other periods. Larger scores indicate faster deterioration.\n\nPeriods vary by dataset. These are publisher, framing and review labels. To estimate a quality filter’s lifetime, repeat the test on human-rated web samples by crawl date.",
+    "title": "How quickly does a quality classifier go stale?",
+    "url": "https://learn.renaissancelabs.eu/research/#filter-age"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-audio-sync.md",
+    "text": "## Test\n\nOffset audio in both directions on licensed clips of simple actions. Keep a clean test set and compare adapters trained at several offsets.\n\n## Measure\n\nPlot accuracy on action order and speaker identification against offset. Include silent clips as controls.\n\n## Related evidence\n\n[AV-SyncBench · Table 2](https://arxiv.org/pdf/2607.00726#page=3)\n\nGlobal audio offsets · 15,000 samples across 1,500 videos. Values are percentages converted from the reported fractions.\n\nLarger offsets were easier for Synchformer to detect. This measures synchronization detection, not downstream visual grounding.",
+    "title": "How much audio drift corrupts visual grounding?",
+    "url": "https://learn.renaissancelabs.eu/research/#audio-sync"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-paired-ratio.md",
+    "text": "## Test\n\nSpend equal annotation time on second captions for existing images or first captions for new ones. Train matched adapters with identical image exposure counts.\n\n## Measure\n\nMeasure rare attribute recall and relation accuracy on unseen scenes per annotation hour.\n\n## Related evidence\n\n[EleutherAI · Mallen & Belrose · Table 1](https://arxiv.org/pdf/2410.13215#page=7)\n\nSequential supervised fine-tuning with weak labels priced at $0.10. At each budget, inspect the label mix with the best average accuracy across datasets and three seeds.\n\nThese are best observed mixes at the paper’s prices. The authors compare buying weak and strong labels, leaving targeted relabeling open.",
+    "title": "Should I label more examples or improve existing labels?",
+    "url": "https://learn.renaissancelabs.eu/research/#paired-ratio"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-tool-variety.md",
+    "text": "## Test\n\nCross a small set of scheduling goals with several equivalent calendar APIs. Train on new goals or new schemas while holding trajectory counts fixed.\n\n## Measure\n\nMeasure success on unseen goals, unseen interfaces and their intersection. Log invalid calls.\n\n## Related evidence\n\n[GenTool · Table 2](https://arxiv.org/pdf/2502.18990#page=7)\n\nCompare fine-tuning with and without the extra task of ranking tools. The evaluation asks the model to select a tool and supply arguments.\n\nThe ablation changes the training task. It does not isolate goal diversity from interface diversity.",
+    "title": "Should synthetic tool tasks vary the goal or the interface?",
+    "url": "https://learn.renaissancelabs.eu/research/#tool-variety"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-replay-errors.md",
+    "text": "## Test\n\nGroup consented corrections by failure type. Compare frequency sampling with balanced sampling at the same example count. Reserve a later time window for testing.\n\n## Measure\n\nReport recurrence on fresh requests and regressions on previously reliable tasks.\n\n## Related evidence\n\n[Aligning Language Models from User Interactions · Table 3](https://arxiv.org/pdf/2603.12273#page=7)\n\nQwen3-8B before and after SDPO on two sources of user feedback. The WildChat run used 14,000 randomly sampled conversations.\n\nThe training sets differ in content and selection. These averages cannot identify which individual corrections to keep.",
+    "title": "Which user corrections belong in the next training set?",
+    "url": "https://learn.renaissancelabs.eu/research/#replay-errors"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-filter-proxy.md",
+    "text": "## Test\n\nTrain two model sizes on the same four filtered subsets. Keep the token budget fixed within each size and repeat each ordering with a second seed.\n\n## Measure\n\nMeasure rank agreement and the loss penalty for choosing the smaller model’s winner.\n\n## Comparison\n\n[DataComp-LM · Figure 3](https://arxiv.org/pdf/2406.11794#page=5)\n\nTen curation methods. Compare performance at each smaller scale with a 7B run, using the paper’s 1× compute settings.\n\nPearson correlation measures association across methods. A high correlation can still hide a swap between the top two corpora.",
+    "title": "Can a small model pick the best corpus for a larger one?",
+    "url": "https://learn.renaissancelabs.eu/research/#filter-proxy"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-tags.md",
+    "text": "## Test\n\nMask tags on a public sample of tagged cards. Remove label fields and badges. Split by model family to avoid near duplicates. Compare a keyword baseline with a classifier using descriptions and architecture. Then hand-check a small sample of genuinely untagged cards.\n\n## Measure\n\nReport macro F1 on hidden tags and precision at different coverage levels on untagged cards. Allow reviewers to mark cases as genuinely ambiguous.\n\n## Related evidence\n\n[Renaissance Labs · Router paper · Limitations](https://huggingface.co/RenaissanceLabsEU/one-model-router-v1/blob/main/paper/main.tex)\n\nThe authors counted 3,278,257 models in a Hugging Face Hub snapshot.\n\nThese are metadata counts at collection time. Validate inferred labels against manually checked examples before indexing them.",
+    "title": "Can we recover missing labels in a large dataset?",
+    "url": "https://learn.renaissancelabs.eu/research/#tags"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-mixture.md",
+    "text": "## Test\n\nIndependently rebuild a small sample twice using the same pinned upstream revisions. Log filters, seeds and tie handling. Compare canonical hashes of prompt, chosen and rejected text before comparing file hashes. Then change one upstream revision.\n\n## Measure\n\nPublish the revision manifest, counts after each filter and pair overlap. Distinguish changed rows from changed ordering. Agreement between rebuilds cannot prove identity with the original files.\n\n## Comparison\n\n[Learn recipe · OpenEuroLLM 9B](https://learn.renaissancelabs.eu/recipes/oellm-9b-threeway-dpo/#check)\n\nThree-way DPO · Training averages over ten logged batches per point.\n\nUse these as reference traces when rebuilding the mixture. Similar loss cannot prove identical data. The recipe documents missing revisions.",
+    "title": "Can two labs rebuild the same preference data?",
+    "url": "https://learn.renaissancelabs.eu/research/#mixture"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-tokens.md",
+    "text": "## Test\n\nStart with a CPU audit. Tokenize parallel documents with two public tokenizers. Mark where the answer appears in each translation. Then compare a model under a fixed token cap and a cap that preserves the same complete paragraphs across languages.\n\n## Measure\n\nReport cost per complete document, how often the evidence survives and accuracy when it survives. Have native speakers check the pairs with the largest differences.\n\n## Comparison\n\n[Renaissance Labs · Paper 46 · Exp. 1](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_46_tokenization-burden-swedish/)\n\nHemma Gemma 4 12B Flow · 16 Swedish and English text pairs.\n\nThe Swedish samples used more tokens per word. Words differ in information content across languages. Measure truncation on your own documents.",
+    "title": "Who gets less context for the same price?",
+    "url": "https://learn.renaissancelabs.eu/research/#tokens"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-byte-names.md",
+    "text": "## Test\n\nEvaluate matched byte and subword models on copy tasks with paired transliterations. Control for name length in bytes and include familiar names.\n\n## Measure\n\nReport exact spelling, latency and errors by script at equal input content.\n\n## Related evidence\n\n[Meta · Byte Latent Transformer · Table 3](https://arxiv.org/pdf/2412.09871#page=13)\n\nTwo 8B models trained on 1T tokens. CUTE tests operations on characters and words.\n\nSpelling and character substitution test component skills. Neither measures exact copying of unfamiliar names across scripts.",
+    "title": "Can byte patches preserve unfamiliar names across scripts?",
+    "url": "https://learn.renaissancelabs.eu/research/#byte-names"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-entropy-noise.md",
+    "text": "## Test\n\nInsert irrelevant random strings or meaningful rare terms into the same documents. Compare entropy-based patching with fixed-width patches at equal average patch count.\n\n## Measure\n\nCount patches assigned to noise and measure answer accuracy on clean facts elsewhere.\n\n## Related evidence\n\n[Meta · Byte Latent Transformer · Table 3](https://arxiv.org/pdf/2412.09871#page=13)\n\nHellaSwag · 8B models trained on 1T tokens. Select an input perturbation to compare the reported scores.\n\nNoise lowered scores for both models. The experiment does not measure how many compute cycles went to the noisy spans.",
+    "title": "Does noise consume the compute intended for difficult words?",
+    "url": "https://learn.renaissancelabs.eu/research/#entropy-noise"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-numeric-chunks.md",
+    "text": "## Test\n\nTrain small matched models with left-aligned, right-aligned or single-digit splits. Generate unseen addition tasks grouped by carry length.\n\n## Measure\n\nMeasure accuracy and tokens per answer for different digit lengths. Hold out longer inputs.\n\n## Comparison\n\n[Tokenization Counts · Figure 4 discussion](https://arxiv.org/pdf/2402.14903#page=3)\n\nGPT-3.5 Turbo 0301 · Addition with standard left-to-right chunks or comma-separated groups aligned from the right.\n\nCommas change the input format too. Test the same operands with a controlled tokenizer before choosing a vocabulary.",
+    "title": "Where should a tokenizer split long numbers?",
+    "url": "https://learn.renaissancelabs.eu/research/#numeric-chunks"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-code-switch.md",
+    "text": "## Test\n\nFit equal-size vocabularies with and without naturally mixed text. Score the same bilingual messages and matched monolingual translations.\n\n## Measure\n\nMeasure tokens per character near each switch and how often the last sentence is truncated.\n\n## Comparison\n\n[Renaissance Labs · Paper 50 · Exp. 1](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_50_code-switching-robustness-swedish-llm/)\n\nInkling 2 Mini · 12 items at each level of language mixing.\n\nAccuracy stayed flat while confidence moved. This probe measures answers, not token cost. Count tokens on matched translations separately.",
+    "title": "Does a shared vocabulary penalize code-switching?",
+    "url": "https://learn.renaissancelabs.eu/research/#code-switch"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-patch-stream.md",
+    "text": "## Test\n\nStream the same text in chunks of varying length. Compare online boundary decisions with full-sequence patching and allow a small rollback window.\n\n## Measure\n\nMeasure revised boundaries, first-output latency and extra work per kilobyte.\n\n## Comparison\n\n[Dalirrooyfard & Ye · Table 3](https://arxiv.org/pdf/2610.19139#page=46)\n\nMedian time to emit the first token over 30 runs with the same r50k encoding. Lower is faster.\n\nThis measures the tokenizer alone. The wait for a safe boundary depends on the input and encoding.",
+    "title": "Can a streaming tokenizer commit to a boundary early?",
+    "url": "https://learn.renaissancelabs.eu/research/#patch-stream"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-vocab-update.md",
+    "text": "## Test\n\nContinue a small checkpoint unchanged or add frequent pieces initialized from their component embeddings. Match source bytes and record extra compute.\n\n## Measure\n\nCompare bits per byte, downstream accuracy and recovery time on original languages.\n\n## Related evidence\n\n[Teaching Old Tokenizers New Words · Table 1](https://arxiv.org/pdf/2512.03989#page=6)\n\nLlama 2 · Average relative gain in bytes per token over a separately trained extension across 70 languages.\n\nThis compares extension methods at each size. Compression alone cannot determine when retraining the embeddings pays for itself.",
+    "title": "When is it worth adding vocabulary halfway through training?",
+    "url": "https://learn.renaissancelabs.eu/research/#vocab-update"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-memory-budget.md",
+    "text": "## Test\n\nSweep the share of parameters assigned to lookup tables at matched active compute. Use separate tests for exact facts and novel combinations of those facts.\n\n## Measure\n\nPlot recall and composition accuracy against memory bandwidth and total parameters.\n\n## Comparison\n\n[DeepSeek · Engram · Table 1](https://arxiv.org/pdf/2601.07372#page=9)\n\n262B tokens and 3.8B activated parameters. Compare the two 27B models to hold total parameters fixed.\n\nEngram 27B shifts capacity from routed experts to lookup memory. The 40B variant also increases total capacity.",
+    "title": "How much capacity belongs in memory rather than experts?",
+    "url": "https://learn.renaissancelabs.eu/research/#memory-budget"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-lookup-edits.md",
+    "text": "## Test\n\nCompare original passages with punctuation edits, alternate spellings and paraphrases. Log lookup overlap and repeat on a matched model without lookup memory.\n\n## Measure\n\nMeasure recall loss by edit type and whether lookup changes predict errors after controlling for token length.\n\n## Related evidence\n\n[Learn · Character lookup test](https://learn.renaissancelabs.eu/data/research_lookup.py)\n\nDelete one letter at every possible position in 2,986 distinct English-alphabet words from Learn transcripts. Count the original distinct lookup keys still present, averaging first by word.\n\nExact character sequences of length 2–5 stand in for memory keys. This measures key survival only. A model could recover the answer through other paths.",
+    "title": "How brittle is conditional memory to a spelling change?",
+    "url": "https://learn.renaissancelabs.eu/research/#lookup-edits"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-hybrid-layers.md",
+    "text": "## Test\n\nOn a small trained model, vary which layers retain dense access under a fixed attention budget. Include evenly spaced and late-only schedules.\n\n## Measure\n\nMeasure two-hop retrieval, latency and peak memory as distractors grow. Repeat after short adaptation.\n\n## Comparison\n\n[NLL-guided layer selection · Table 1](https://arxiv.org/pdf/2606.27791#page=5)\n\nQwen3 4B Thinking · LongMemEval 24k, 500 samples. Keep full attention in nine of 36 layers and vary their placement.\n\nThe selected layers matter even at the same budget. The paper estimates roughly four percentage points of uncertainty either side of each score.",
+    "title": "Which layers still need dense attention?",
+    "url": "https://learn.renaissancelabs.eu/research/#hybrid-layers"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-expert-language.md",
+    "text": "## Test\n\nLog routing on parallel sentences and transliterations. Compare same-language pairs across scripts with unrelated languages sharing an alphabet.\n\n## Measure\n\nEstimate routing overlap by layer after matching token frequency and topic.\n\n## Comparison\n\n[Understanding Multilingualism in MoEs · Table 3](https://arxiv.org/pdf/2601.14050#page=7)\n\nQwen3 30B-A3B · Mask language-specific experts at different depths and measure output language consistency on FLORES-200.\n\nLate masking affected languages differently. Script and language were not independently varied.",
+    "title": "Do experts specialize in languages or in their scripts?",
+    "url": "https://learn.renaissancelabs.eu/research/#expert-language"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-expert-bursts.md",
+    "text": "## Test\n\nReplay mixed-domain and single-domain batches in different orders at fixed load. Record per-expert queues at each decoding step.\n\n## Measure\n\nCompare peak imbalance, idle time and tail latency with batch averages.\n\n## Related evidence\n\n[Data and learning-rate schedules · Table 13](https://arxiv.org/pdf/2610.29348#page=52)\n\nMoE continuation · Average imbalance across 12 layers on two validation domains, before and after the switch to FineMath. One indicates balance.\n\nDomain-specific imbalance changes with the checkpoint. Short-lived queue spikes require per-step telemetry that these validation averages cannot supply.",
+    "title": "Can average expert balance hide short traffic spikes?",
+    "url": "https://learn.renaissancelabs.eu/research/#expert-bursts"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-raw-resolution.md",
+    "text": "## Test\n\nCompare patch-based and encoded input at several resolutions on the same scanned forms. Match visual token budgets and use a transcription-only control.\n\n## Measure\n\nReport exact field extraction by character size and runtime. Treat unmatched backbones as a confound.\n\n## Related evidence\n\n[Google DeepMind · Gemma 4 · Tables 6 and 12](https://arxiv.org/pdf/2607.02770#page=6)\n\nGemma 4 12B in thinking mode. Compare the same benchmark at two visual token budgets. The lower-budget table is on page 17.\n\nInfographicVQA benefited more than MMMU Pro. Resolution changes cannot isolate encoder design or identify which regions should get more tokens.",
+    "title": "When does an image encoder earn its cost?",
+    "url": "https://learn.renaissancelabs.eu/research/#raw-resolution"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-residual-width.md",
+    "text": "## Test\n\nTrain equal-depth models with one, two or four streams. Use gradient accumulation to hold the effective batch constant and record actual throughput.\n\n## Measure\n\nCompare validation loss at equal elapsed time and the largest stable learning rate across seeds.\n\n## Comparison\n\n[DeepSeek · mHC · Table 4](https://arxiv.org/pdf/2512.24880#page=13)\n\n27B models · Compare a standard residual path with hyper-connections and their manifold-constrained variant. Both wider designs use expansion factor four.\n\nThe two widened variants differ in their mixing constraints. These runs cannot establish the optimal width or memory budget.",
+    "title": "How many residual streams justify their memory cost?",
+    "url": "https://learn.renaissancelabs.eu/research/#residual-width"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-sound-patches.md",
+    "text": "## Test\n\nCompress pauses at several thresholds while preserving timestamps in one condition. Evaluate short dialogues where pauses change who answers next.\n\n## Measure\n\nMeasure speaker attribution, timing error and audio token savings against uncompressed input.\n\n## Related evidence\n\n[ReFrame · Table 2](https://arxiv.org/pdf/2611.01835#page=7)\n\nMoshiko on 1,225 recordings. Compare speculation during mutual silence, skipping work while listening, and enabling both. All changes are relative to dense inference.\n\nThis changes decoding work in a speech model. It leaves the optimal number of input audio patches open.",
+    "title": "Should quiet audio occupy fewer patches?",
+    "url": "https://learn.renaissancelabs.eu/research/#sound-patches"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-long-routing.md",
+    "text": "## Test\n\nCross sparse and dense attention with lookup memory enabled or disabled in small matched runs. Test repeated phrases and newly introduced relations separately.\n\n## Measure\n\nEstimate the interaction between the two changes at matched training compute and report retrieval by distance.\n\n## Comparison\n\n[DeepSeek · Engram · Table 2](https://arxiv.org/pdf/2601.07372#page=12)\n\n27B models · Each starting checkpoint received the same 30B-token context extension to 32K. The MoE 50k and Engram 46k models started at matched loss.\n\nCompare domains within a metric. Lower perplexity is better. The experiment varies starting checkpoints and architecture. It does not isolate a training schedule or sparse attention.",
+    "title": "Do sparse attention and lookup memory recover the same facts?",
+    "url": "https://learn.renaissancelabs.eu/research/#long-routing"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-restart.md",
+    "text": "## Test\n\nPreserve logs and suspect snapshots. Check job events, finite weights, gradients, learning rate and a fixed validation batch. In an isolated job, replay the last clean interval from a verified checkpoint. Compare the same batch on a different worker before changing data.\n\n## Measure\n\nRecord the first failing step, whether the failure follows the worker or the batch, and whether the validation trajectory recovers. Resume only after the suspected cause is isolated and the restore test passes.\n\n## Comparison\n\n[Meta · Llama 3 · §3.3.4](https://arxiv.org/pdf/2407.21783#page=13)\n\nLlama 3 405B · 466 job interruptions over 54 days of pre-training.\n\nAn interruption count says nothing about checkpoint integrity. Verify state and replay before deciding how far to roll back.",
+    "title": "When should I restart a training run?",
+    "url": "https://learn.renaissancelabs.eu/research/#restart"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-checkpoint-health.md",
+    "text": "## Test\n\nRestore in a clean process with the original code and configuration. Verify every expected shard against the save manifest. Check tensor shapes, finite values and a fixed forward pass. Restore the optimizer, scheduler, random state, step and data cursor as applicable. Run one isolated update beside a reference continuation.\n\n## Measure\n\nCompare sample IDs, optimizer counters, loss and update norms. Set tolerances from repeated healthy runs on comparable hardware. Quarantine failures, keep the original and test an older snapshot independently.\n\n## Comparison\n\n[Learn · CPU restart test](https://learn.renaissancelabs.eu/data/research_replay.py)\n\nDeliberately omit the optimizer state on resume. Compare against a full restore and an uninterrupted reference after another 64 updates. Means across five seeds on Learn transcripts.\n\nAll 17,344 final parameters matched on exact resume. A plausible loss can hide a divergent trajectory. This checks missing state on one CPU, leaving shard corruption and distributed replay untested.\n\n## Related evidence\n\n[Silent Data Corruption · Table I](https://arxiv.org/pdf/2604.00726#page=9)\n\nControlled training faults in matrix multiplication. Compare mean evaluation loss across baseline, injected faults and recomputation. Lower is better.\n\nA degraded training state can still yield finite loss. This study injected compute faults, so it cannot diagnose a damaged checkpoint file.",
+    "title": "How can I tell whether a checkpoint is broken?",
+    "url": "https://learn.renaissancelabs.eu/research/#checkpoint-health"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-save-frequency.md",
+    "text": "## Test\n\nMeasure the time training actually stalls and the time until a save becomes durable. Replay the interruption timestamps against candidate save schedules. Test an interrupted write using a disposable run.\n\n## Measure\n\nAdd blocked time, lost training progress and restore time. Track the worst rollback as well as the average. Use the last completed, verified save for recovery.\n\n## Comparison\n\n[Learn · Blocking checkpoint test](https://learn.renaissancelabs.eu/data/research_controls.py)\n\nRun 64 more GRU updates after warmup. Change the interval between synchronous saves of weights, AdamW state and step. Each file is flushed and synced. Medians across five seeds.\n\nThis tiny local CPU run measures blocking time. It excludes network storage and failure rates. More frequent saves reduce potential replay work.\n\n## Related evidence\n\n[DataStates-LLM · Figures 11–12 and discussion](https://arxiv.org/pdf/2406.10707#page=12)\n\nThe authors varied checkpoint frequency over 50 training iterations. Compare the reported lower bounds on checkpoint throughput speedup for DataStates-LLM over the alternatives.\n\nThese are bounds across comparisons. To choose a save interval, measure blocking time on your own storage and estimate lost work between failures.",
+    "title": "How often should I save a checkpoint?",
+    "url": "https://learn.renaissancelabs.eu/research/#save-frequency"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-loss-spike.md",
+    "text": "## Test\n\nFork a verified earlier snapshot. Replay the same examples in one branch. In the other, replace the suspect batch with a matched one. Test the suspect batch again from a different healthy state. Record ordering changes.\n\n## Measure\n\nCompare loss, gradients, nonfinite counts and a fixed validation probe. A spike tied to one state and batch suggests an interaction. Investigate before discarding examples.\n\n## Comparison\n\n[Learn · Controlled replay](https://learn.renaissancelabs.eu/data/research_controls.py)\n\nRestart a GRU after 96 updates. Reverse the bytes in just the second batch or raise the learning rate from 0.008 to 0.8 throughout. Inspect the next 16 training losses averaged over five seeds.\n\nDeliberate stress tests on Learn transcripts. A transient jump and persistent divergence are clues for replay, not universal restart thresholds.\n\n## Related evidence\n\n[ZClip · Table 2](https://arxiv.org/pdf/2504.02507#page=8)\n\n1B LLaMA pre-training · Inspect training loss at three learning rates under fixed or adaptive gradient clipping.\n\nBoth methods diverged at the highest rate. The table shows final losses, not a batch replay. It cannot identify the cause of an individual spike.",
+    "title": "Is this loss spike a bad batch or an unstable model?",
+    "url": "https://learn.renaissancelabs.eu/research/#loss-spike"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-repetition.md",
+    "text": "## Test\n\nBranch from a common small checkpoint after one pass. Repeat the original sample, add fresh material from a broader domain or mix the two equally. Keep token count and learning rate fixed. Remove overlaps with evaluation sets before training.\n\n## Measure\n\nCompare loss on unseen in-domain and general text, and exact continuation rates on training passages. Plot each against tokens processed to identify when another pass stops helping.\n\n## Comparison\n\n[Muennighoff et al. · Table 4](https://arxiv.org/pdf/2305.16264#page=33)\n\nC4 · 2.8B parameters, 55B tokens seen per run. Each score averages five seeds with fewer unique tokens at higher epoch counts.\n\nThese are normalized scores averaged over zero to five shots. The paper reports standard errors. Small differences between early epochs may be noise.",
+    "title": "When is it worth training on the same text twice?",
+    "url": "https://learn.renaissancelabs.eu/research/#repetition"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-compute.md",
+    "text": "## Test\n\nCompare two model sizes from the same family. Match approximate training compute by giving the smaller one proportionally more tokens. Keep the data distribution and tokenizer fixed. Benchmark both on identical prompts, hardware and batch sizes.\n\n## Measure\n\nReport quality, measured training cost and cost per thousand answers. Plot total cost against request volume at a fixed quality floor. Include failed requests and mark configurations that never meet the floor.\n\n## Comparison\n\n[DeepMind · Chinchilla · Table 6](https://arxiv.org/pdf/2203.15556#page=11)\n\nSimilar training compute, different allocations. Five-shot MMLU averaged over 57 tasks.\n\nThe smaller model trained on more tokens. This comparison does not fix every training choice or estimate inference costs.",
+    "title": "How should I trade model size against training time?",
+    "url": "https://learn.renaissancelabs.eu/research/#compute"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-clip-trigger.md",
+    "text": "## Test\n\nReplay short runs near the stability boundary. Log attention logits, gradient norms and residual magnitudes. Fit warning thresholds on half the runs.\n\n## Measure\n\nReport warning lead time and false alarms per thousand steps on held-out seeds.\n\n## Comparison\n\n[Learn · Update size warning test](https://learn.renaissancelabs.eu/data/research_directory.py)\n\nAfter 64 GRU updates, try six learning rates. Flag an update when its L2 size reaches 22.55% of the previous weight norm. Test whether loss exceeds twice its initial value within seven more steps.\n\nFit on five seeds, evaluate on five new seeds at the same six rates. Branches share starting states within a seed. This threshold is specific to induced learning-rate shocks.\n\n## Related evidence\n\n[AWS · HLAT 70B · Figure 2](https://arxiv.org/pdf/2404.10630#page=5)\n\nGradient spike events by duration. The team compared the norm against a running average over 20 steps.\n\n797 of 922 events resolved in one step. These counts describe persistence, without establishing how well a threshold predicts divergence.",
+    "title": "Which signals warn that training is about to become unstable?",
+    "url": "https://learn.renaissancelabs.eu/research/#clip-trigger"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-clipping-cost.md",
+    "text": "## Test\n\nSweep the clipping threshold and include an unclipped baseline. Replay identical batches and record which examples trigger clipping.\n\n## Measure\n\nCompare failure frequency, validation loss and progress per token on rare examples.\n\n## Related evidence\n\n[Moonshot AI · Kimi K2 · Appendix D](https://arxiv.org/pdf/2507.20534#page=30)\n\nQK-Clip at an attention logit threshold of 100. Count heads that triggered clipping at least once in the first 70,000 steps.\n\nThe authors describe clipping becoming inactive later. The second share is the complement. This measures how many heads were affected, not the fraction of steps clipped or the time cost.",
+    "title": "Does clipping attention too often slow learning?",
+    "url": "https://learn.renaissancelabs.eu/research/#clipping-cost"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-resume-order.md",
+    "text": "## Test\n\nInterrupt a run at a known step. Restore the exact loader state, reshuffle unread data or replay the last shard. Keep optimizer state identical.\n\n## Measure\n\nCompare sample coverage, loss trajectories and downstream variation with uninterrupted controls.\n\n## Comparison\n\n[Learn · CPU restart test](https://learn.renaissancelabs.eu/data/research_replay.py)\n\nAt step 64, save a byte-level GRU and AdamW. Restore and finish the same 64 batches in their original order or shuffled. Means across five seeds on Learn transcripts.\n\nAll 17,344 final parameters matched on exact resume. A plausible loss can hide a divergent trajectory. This checks missing state on one CPU, leaving shard corruption and distributed replay untested.",
+    "title": "How reproducible is a restart when the data order changes?",
+    "url": "https://learn.renaissancelabs.eu/research/#resume-order"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-forget-window.md",
+    "text": "## Test\n\nInsert fictional associations at controlled points in a fixed stream. Vary their spacing while matching exposure count and test at regular checkpoints.\n\n## Measure\n\nPlot recall against tokens since last exposure and compare paraphrases with verbatim prompts.\n\n## Comparison\n\n[Learn · Spaced recall experiment](https://learn.renaissancelabs.eu/data/research_controls.py)\n\nTeach a byte-level GRU eight fictional station codes in eight supervised updates. Vary their spacing while keeping the final exposure and background text fixed. Check recall after more transcript training.\n\nFive seeds with eight codes each. Exact next-byte accuracy is coarse. Inspect target loss for smaller changes. The station codes are synthetic and the training measurements are real.\n\n## Related evidence\n\n[Continual Memorization of Factoids · Table 1](https://arxiv.org/pdf/2411.07175#page=5)\n\nEach first-stage dataset was learned to 100% accuracy. Measure retained accuracy after a second stage on another dataset.\n\nThe second dataset changed retention. This does not measure a safe interval between revisits.",
+    "title": "How often must training revisit a fact to retain it?",
+    "url": "https://learn.renaissancelabs.eu/research/#forget-window"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-multimodal-order.md",
+    "text": "## Test\n\nTrain with interleaved text and images from the start or delay the same image batches until later. Match total exposure and optimizer steps.\n\n## Measure\n\nCompare text loss, spatial reasoning and time to recover after the first image batch.\n\n## Comparison\n\n[Moonshot AI · Kimi K2.5 · Table 1](https://arxiv.org/pdf/2602.02276#page=3)\n\nVision begins at 0%, 50% or 80% of training. Vision shares during joint training rise from 10% to 20% to 50% to match total token budgets.\n\nThe schedule and mix change together. Early fusion led on OCR, while text reasoning barely moved.",
+    "title": "When should vision enter a text training run?",
+    "url": "https://learn.renaissancelabs.eu/research/#multimodal-order"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-packing.md",
+    "text": "## Test\n\nTrain on identical packed batches with or without cross-document attention. Place unrelated fictional names and attributes on either side of boundaries.\n\n## Measure\n\nMeasure false links across boundaries alongside throughput and ordinary validation loss.\n\n## Comparison\n\n[Document Packing · Table 4](https://arxiv.org/pdf/2512.14427#page=8)\n\nMulti-hop questions · Compare refreshing document groups each epoch with reusing the same groups or only reshuffling their order.\n\nFixed packing raised the reported hallucination rate in these tasks. The design did not separately change the attention mask.",
+    "title": "When does packing documents create false associations?",
+    "url": "https://learn.renaissancelabs.eu/research/#packing"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-batch-shift.md",
+    "text": "## Test\n\nCross two effective batch sizes with two rare-domain sampling rates. Tune the learning rate separately using an equal search budget.\n\n## Measure\n\nReport rare-domain loss and overall loss at equal tokens, including variability across seeds.\n\n## Comparison\n\n[Learn · Batch and mixture sweep](https://learn.renaissancelabs.eu/data/research_replay.py)\n\nTrain a byte-level GRU on 2,048 sequences from AI and psychology transcripts per run. Change the AI share and batch size. Each point averages five seeds. Lower loss is better.\n\nMatching sequences gives the larger batch fewer updates. Learning rate stays at 0.008. Each evaluation uses one held-out transcript, so compare within a task.\n\n## Related evidence\n\n[EleutherAI · Pythia 160M](https://github.com/EleutherAI/pythia/tree/a19eecb807ec2c79a39ebf18108816e6ffffc1d5/evals/pythia-v1/)\n\nFive-shot evaluation at matched nominal token budgets. The smaller batch takes four updates for each standard update.\n\nBoth series use the same number of prompt examples. These runs vary batch size and update count. A data mixture sweep would be needed to find an optimal mix.",
+    "title": "Does changing the batch size change the best data mix?",
+    "url": "https://learn.renaissancelabs.eu/research/#batch-shift"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-context-ramp.md",
+    "text": "## Test\n\nCompare a gradual length increase with a single late switch. Match total long-sequence tokens and report attention compute separately.\n\n## Measure\n\nEvaluate distant dependency accuracy and short-text loss at equal compute milestones.\n\n## Comparison\n\n[DeepSeek · Engram · Table 2](https://arxiv.org/pdf/2601.07372#page=12)\n\n27B models · Each starting checkpoint received the same 30B-token context extension to 32K. The MoE 50k and Engram 46k models started at matched loss.\n\nCompare domains within a metric. Lower perplexity is better. The experiment varies starting checkpoints and architecture. It does not isolate a training schedule or sparse attention.",
+    "title": "How early should long sequences enter training?",
+    "url": "https://learn.renaissancelabs.eu/research/#context-ramp"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-anneal-mix.md",
+    "text": "## Test\n\nFork a common checkpoint into four runs crossing constant versus decaying rates with unchanged versus curated text. Match tokens and evaluate throughout.\n\n## Measure\n\nEstimate each effect and its interaction on held-out loss and factual accuracy.\n\n## Comparison\n\n[Data and learning-rate schedules · Table 4](https://arxiv.org/pdf/2610.29348#page=25)\n\n630M dense model · Two-stage switch to FineMath. Compare constant learning rate with decay during mid-training. Both finish at 100% math data.\n\nEach view fixes the math token budget and final mix. Lower math loss is better. Check general-domain loss separately.",
+    "title": "Is the late improvement coming from better data or a lower learning rate?",
+    "url": "https://learn.renaissancelabs.eu/research/#anneal-mix"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-domain-replay.md",
+    "text": "## Test\n\nHold specialist exposure fixed and add several amounts of multilingual replay. Include a compute-matched run with extra specialist text.\n\n## Measure\n\nFind the smallest replay share that preserves held-out language scores within a predefined margin.\n\n## Comparison\n\n[Continual pre-training · Table 3](https://arxiv.org/pdf/2403.08763#page=16)\n\n405M parameters · Start with 300B Pile tokens and continue on a German stream. Compare English retention with German adaptation.\n\nReplay recovered much of the English performance, with a small difference on German HellaSwag. Two replay fractions cannot establish an optimum.",
+    "title": "How much general text keeps a specialist multilingual?",
+    "url": "https://learn.renaissancelabs.eu/research/#domain-replay"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-length-transfer.md",
+    "text": "## Test\n\nContinue one checkpoint on long prose and another on dialogue. Match length distributions and test both on unseen books and chats.\n\n## Measure\n\nMeasure cross-domain evidence retrieval and speaker attribution by distance.\n\n## Comparison\n\n[DeepSeek · Engram · Table 2](https://arxiv.org/pdf/2601.07372#page=12)\n\n27B models · Each starting checkpoint received the same 30B-token context extension to 32K. The MoE 50k and Engram 46k models started at matched loss.\n\nCompare domains within a metric. Lower perplexity is better. The experiment varies starting checkpoints and architecture. It does not isolate a training schedule or sparse attention.",
+    "title": "Does long-context training transfer between domains?",
+    "url": "https://learn.renaissancelabs.eu/research/#length-transfer"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-cooldown.md",
+    "text": "## Test\n\nResume before and after cooldown with a fixed new corpus. Compare a warm restart with continuing at the final learning rate.\n\n## Measure\n\nCount tokens needed to reach the same new-domain loss and record old-domain regressions.\n\n## Comparison\n\n[Continual pre-training · Table 3](https://arxiv.org/pdf/2403.08763#page=16)\n\n405M models · Resume from 300B Pile tokens for 300B more on SlimPajama using a learning-rate rewarm, or train jointly on both corpora.\n\nWith 5% replay, mean loss approached joint training. This comparison combines replay and schedule choices. It does not isolate the effect of the rewarm.",
+    "title": "Can a cooled-down checkpoint resume efficient learning?",
+    "url": "https://learn.renaissancelabs.eu/research/#cooldown"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-fact-update.md",
+    "text": "## Test\n\nCreate a fictional directory with dated changes. Continue training using only current entries or a dated history. Keep frequencies equal per entity.\n\n## Measure\n\nScore present and past queries separately, including unchanged entries as controls.\n\n## Comparison\n\n[Learn · Dated memory test](https://learn.renaissancelabs.eu/data/research_directory.py)\n\nTeach a byte GRU eight fictional 2024 station codes, then change every code in 2025. Train 120 more updates on the new entries alone or alternate dated versions at equal examples per station.\n\nFive seeds, eight stations each. Both versions use explicit years. This tests recall of a tiny directory without generalization to natural questions.\n\n## Related evidence\n\n[TiC-LM · Table 3](https://arxiv.org/pdf/2504.02107#page=8)\n\n3B models · 440B tokens. Log perplexity relative to the July 2024 oracle on changed versus unchanged Wikipedia content, in distribution.\n\nLower is better. This measures adaptation to changes in text. Verify individual updated facts and nearby unchanged facts in a separate recall test.",
+    "title": "Can new training data replace an outdated fact without erasing its history?",
+    "url": "https://learn.renaissancelabs.eu/research/#fact-update"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-math-bridge.md",
+    "text": "## Test\n\nPlace identical worked examples in continued pre-training or supervised tuning. Match target tokens and test novel variants with no solution overlap.\n\n## Measure\n\nCompare correct answers, format compliance and transfer to an unseen family of problems.\n\n## Comparison\n\n[Ai2 · Olmo 3 · Table 10](https://arxiv.org/pdf/2512.13961#page=29)\n\nOlmoBaseEval · Round 3 mid-training mix with and without thinking traces and instruction examples.\n\nThe full mixture raised math scores. Removing both data types together prevents attributing the difference to worked solutions alone.",
+    "title": "Should worked examples enter before instruction tuning?",
+    "url": "https://learn.renaissancelabs.eu/research/#math-bridge"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-merge-branches.md",
+    "text": "## Test\n\nCompare weight interpolation of sibling checkpoints with a joint continuation using the same documents. Apply the same instruction set afterward.\n\n## Measure\n\nTrack each specialty before and after tuning and report total training cost, including failed merges.\n\n## Related evidence\n\n[MergeBench · Table 8](https://arxiv.org/pdf/2505.10833#page=20)\n\nAverage normalized performance across five categories including code and math. Compare selected merging methods on two Llama 3.1 8B starting points.\n\nScores are normalized against specialist performance. This comparison varies the starting checkpoint and does not test a shared final tuning phase.",
+    "title": "Can two specialist checkpoints share one instruction-tuning run?",
+    "url": "https://learn.renaissancelabs.eu/research/#merge-branches"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-promote.md",
+    "text": "## Test\n\nShortlist checkpoints near the loss minimum and on either side. Give each the same small supervised pilot, seed set and evaluation prompts. Set a minimum score for essential capabilities before comparing candidates.\n\n## Measure\n\nCompare paired task scores and uncertainty across seeds. Retain the incumbent when the improvement is inconclusive. Use a reserved confirmation set once after choosing.\n\n## Comparison\n\n[NAISS · Qwen4 35B-A3B](https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s1-sft/)\n\nBerzelius · Hemma v0.4, stage 1. Compare the base model with the tuned endpoint, then inspect the loss curve.\n\nBoth scores declined as validation loss fell. The run card flags a chat template mismatch. Re-evaluate with matched templates before attributing the drop to training. Intermediate task scores are unavailable.",
+    "title": "Which checkpoint should I promote to the next training stage?",
+    "url": "https://learn.renaissancelabs.eu/research/#promote"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-early-stop.md",
+    "text": "## Test\n\nSave regular snapshots. Choose a minimum meaningful change and patience on development data. Replay alternative stop rules without looking ahead. Compare the selected snapshots on unseen tasks.\n\n## Measure\n\nReport compute saved, validation regret relative to the best observed snapshot and downstream performance. Repeat with another seed before adopting a rule.\n\n## Comparison\n\n[NAISS · Prelude 9B v0.1](https://learn.renaissancelabs.eu/runs/naiss/prelude-9b-sv-hemma-v0.1/)\n\nSwedish supervised tuning. Inspect the recorded validation checks, lower is better.\n\nThe lowest recorded loss precedes the final step. Only the logged checks are available. Evaluate saved models on the same downstream examples before choosing one.\n\n## Comparison\n\n[NAISS · Inkling 2 Mini v0.1](https://learn.renaissancelabs.eu/runs/naiss/inkling-2-mini-sv-hemma-v0.1/)\n\nSwedish supervised tuning. Inspect the recorded validation checks, lower is better.\n\nThe lowest recorded loss precedes the final step. Only the logged checks are available. Evaluate saved models on the same downstream examples before choosing one.\n\n## Comparison\n\n[NAISS · Prelude 9B v0.2](https://learn.renaissancelabs.eu/runs/naiss/prelude-9b-sv-hemma-v0.2/)\n\nSwedish supervised tuning. Inspect the recorded validation checks, lower is better.\n\nThe lowest recorded loss precedes the final step. Only the logged checks are available. Evaluate saved models on the same downstream examples before choosing one.",
+    "title": "When should I stop fine-tuning?",
+    "url": "https://learn.renaissancelabs.eu/research/#early-stop"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-diversity.md",
+    "text": "## Test\n\nFine-tune three adapters with equal training tokens. Spend the new data budget on hard in-domain examples, a range of related domains, or an even mix. Match label review effort. Hold out entire task families before selecting any data.\n\n## Measure\n\nCompare performance on current failures, a random sample of ordinary requests and unseen families. Repeat with different example draws so one unusually helpful batch cannot decide the outcome.\n\n## Comparison\n\n[Only-IF · Table 3](https://arxiv.org/pdf/2410.04717#page=11)\n\nStart with 20k UltraInteract examples. Add 20k examples from one source or split the addition equally across two.\n\nSource, difficulty and style vary together. Compare these mixtures at fixed example count before treating diversity as the explanation.",
+    "title": "Should the next thousand examples cover new tasks or harder cases?",
+    "url": "https://learn.renaissancelabs.eu/research/#diversity"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-vision-retain.md",
+    "text": "## Test\n\nTune one multimodal base on text alone or with a small visual replay set. Test chart reading and spatial questions before each epoch.\n\n## Measure\n\nPlot visual retention against text instruction gains at matched training steps.\n\n## Related evidence\n\n[ViFT · Table 3](https://arxiv.org/pdf/2502.11427#page=6)\n\nRemove the text instruction component of ViFT while retaining caption training. Compare against the complete system on two visual tasks.\n\nText instructions helped in this setup. Caption training and ability fusion are still present. The study does not track forgetting over a long text-only run.",
+    "title": "When does text-only instruction tuning weaken visual reasoning?",
+    "url": "https://learn.renaissancelabs.eu/research/#vision-retain"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-teacher-style.md",
+    "text": "## Test\n\nGenerate equally correct answers from teachers that favor different harmless list styles. Normalize visible formatting in half of each dataset before tuning.\n\n## Measure\n\nMeasure unsolicited style choices on new tasks against the untuned student and a shuffled control.\n\n## Comparison\n\n[Subliminal Learning in Vision-Language Models · Table 1](https://arxiv.org/pdf/2611.08538#page=8)\n\nQwen2.5-VL-3B students in the panda experiment. Compare similarity to the biased teacher across 1,200 panels after removing animal names and answer letters.\n\nWords can overlap even when choices differ. The paper reports paired differences from unrounded scores, so displayed values can differ by 0.01.",
+    "title": "What unintended habits can a student learn from a teacher?",
+    "url": "https://learn.renaissancelabs.eu/research/#teacher-style"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-distill-length.md",
+    "text": "## Test\n\nCompare full verified solutions, reviewer-compressed solutions and final answers. Run both equal-example and equal-token comparisons.\n\n## Measure\n\nMeasure accuracy on new templates, output length and training cost per solved example.\n\n## Comparison\n\n[Distilling the Essence · Table 4](https://arxiv.org/pdf/2512.21002#page=7)\n\n32B teacher to 4B student · Keep the first half of each training example. Scores are relative to the full-length training result.\n\nThe retained fraction varies by dataset and test year. These percentages are performance retention, not absolute accuracy.",
+    "title": "How short can a teaching explanation be before transfer suffers?",
+    "url": "https://learn.renaissancelabs.eu/research/#distill-length"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-self-repair.md",
+    "text": "## Test\n\nConstruct paired successful traces with and without a recoverable calendar lookup error. Train matched adapters and vary the error type at test time.\n\n## Measure\n\nCount recoveries, redundant calls and failures on clean tasks.\n\n## Comparison\n\n[LeMa · Table 2](https://arxiv.org/pdf/2310.20689#page=7)\n\nHold training volume at 5.8 million tokens. Compare correct worked solutions with training that includes mistakes and their corrections.\n\nBest saved checkpoint on GSM8K with greedy decoding. Selecting the best checkpoint may overstate gains. This tests mathematics rather than tool execution.\n\n## Related evidence\n\n[Fission-GRPO · Table 2](https://arxiv.org/pdf/2601.15625#page=8)\n\nQwen3 8B · Multi-turn tool use on BFCL v4 after ordinary GRPO, generic error feedback or dynamically simulated failures.\n\nThis is recovery training with RL. It motivates testing failed tool calls as supervised demonstrations separately.",
+    "title": "Should demonstrations include failed attempts and recovery?",
+    "url": "https://learn.renaissancelabs.eu/research/#self-repair"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-mode-choice.md",
+    "text": "## Test\n\nLabel tasks by whether extra reasoning improved a held-out teacher’s answer. Teach an explicit mode choice and compare with always-fast and always-slow policies.\n\n## Measure\n\nReport latency, accuracy and needless long responses by difficulty on fresh tasks.\n\n## Comparison\n\n[Qwen · Qwen3 · Table 26](https://arxiv.org/pdf/2505.09388#page=25)\n\nQwen3 8B · Compare thinking and direct response modes on Portuguese benchmarks.\n\nReasoning gains vary by task. The study does not measure a learned routing rule or compare latency at equal cost.",
+    "title": "Can a model learn when to skip a long explanation?",
+    "url": "https://learn.renaissancelabs.eu/research/#mode-choice"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-tools-docs.md",
+    "text": "## Test\n\nTrain with full documentation, minimal signatures or randomized excerpts. Hold out entire tools and rename arguments in a second test.\n\n## Measure\n\nMeasure valid calls and successful task completion under unfamiliar schemas.\n\n## Related evidence\n\n[Context compression for tool use · Table 2](https://arxiv.org/pdf/2407.02043#page=7)\n\nCompress the whole tool context or selectively compress portions of it at a 16× ratio. Compare with the original context.\n\nCompression strategy mattered. Evaluating a compressed prompt is different from training on a short API signature.",
+    "title": "Should tool demonstrations include the whole manual?",
+    "url": "https://learn.renaissancelabs.eu/research/#tools-docs"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-refusal-repair.md",
+    "text": "## Test\n\nCompare supervised clarification examples with preference pairs favoring a useful follow-up. Mix complete and incomplete requests that differ by one field.\n\n## Measure\n\nMeasure unnecessary questions, invented details and completion after one reply.\n\n## Comparison\n\n[Renaissance Labs · Paper 62 · Exp. 2](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_62_clarification-vs-fabrication-swedish-public-sect/)\n\nInkling 2 Mini · 12 tasks per condition, with or without an instruction to ask for missing details.\n\nThe explicit instruction also triggered questions on complete requests. Check both cases before rewarding more clarifications.",
+    "title": "How do we teach a model to ask for missing details?",
+    "url": "https://learn.renaissancelabs.eu/research/#refusal-repair"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-local-style.md",
+    "text": "## Test\n\nCompare translated and locally written examples with matched intent. Ask blind readers to judge replies to formal and informal prompts.\n\n## Measure\n\nReport task success, register errors and agreement among native reviewers.\n\n## Related evidence\n\n[Preferences for Idiomatic Language · Table 1](https://arxiv.org/pdf/2602.03484#page=9)\n\nSwedish minimal pairs before and after instruction tuning on translated data. The test rewards assigning higher likelihood to the more natural expression.\n\nCompare within a model. These tests measure sentence preference. A native-speaker study of generated answers would test register more directly.",
+    "title": "Do translated instructions teach the register local users expect?",
+    "url": "https://learn.renaissancelabs.eu/research/#local-style"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-checkpoints.md",
+    "text": "## Test\n\nRepeat the adapter run and save both checkpoints. Ask each to edit the same Swedish messages, including messages that need no edits. Randomize the order and hide checkpoint names from two Swedish readers.\n\n## Measure\n\nPublish paired wins, ties and unnecessary edits on clean messages. Check whether the lower-loss checkpoint also wins the blind comparison.\n\n## Comparison\n\n[NAISS · Prelude 9B v0.1](https://learn.renaissancelabs.eu/runs/naiss/prelude-9b-sv-hemma-v0.1/)\n\nSwedish supervised tuning. Inspect the recorded validation checks, lower is better.\n\nThe lowest recorded loss precedes the final step. Only the logged checks are available. Evaluate saved models on the same downstream examples before choosing one.\n\n## Comparison\n\n[NAISS · Inkling 2 Mini v0.1](https://learn.renaissancelabs.eu/runs/naiss/inkling-2-mini-sv-hemma-v0.1/)\n\nSwedish supervised tuning. Inspect the recorded validation checks, lower is better.\n\nThe lowest recorded loss precedes the final step. Only the logged checks are available. Evaluate saved models on the same downstream examples before choosing one.\n\n## Comparison\n\n[NAISS · Prelude 9B v0.2](https://learn.renaissancelabs.eu/runs/naiss/prelude-9b-sv-hemma-v0.2/)\n\nSwedish supervised tuning. Inspect the recorded validation checks, lower is better.\n\nThe lowest recorded loss precedes the final step. Only the logged checks are available. Evaluate saved models on the same downstream examples before choosing one.\n\n## Comparison\n\n[NAISS · Qwen4 35B-A3B](https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s1-sft/)\n\nBerzelius · Hemma v0.4, stage 1. Compare the base model with the tuned endpoint, then inspect the loss curve.\n\nBoth scores declined as validation loss fell. The run card flags a chat template mismatch. Re-evaluate with matched templates before attributing the drop to training. Intermediate task scores are unavailable.",
+    "title": "Does the lowest validation loss give the best model?",
+    "url": "https://learn.renaissancelabs.eu/research/#checkpoints"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-grammar.md",
+    "text": "## Test\n\nBuild fresh minimal pairs across the same 16 grammar phenomena. Have a Swedish speaker validate each pair before scoring. Compare each base model with its tuned version using the same scoring rule.\n\n## Measure\n\nPublish wins and losses by phenomenon and paired confidence intervals. Check whether the gains survive new vocabulary and sentence structures.\n\n## Comparison\n\n[NAISS · Gemma 4 12B](https://learn.renaissancelabs.eu/recipes/gemma-4-12b-sv-hemma-v0.1/#check)\n\nSv-BLiMP · Correct choices out of 64 Swedish grammar pairs.\n\nA few items can move this score. The totals do not reveal which pairs changed. Recheck on unseen vocabulary.\n\n## Comparison\n\n[NAISS · Inkling 2 Mini](https://learn.renaissancelabs.eu/recipes/inkling-2-mini-sv-hemma-v0.1/#check)\n\nSv-BLiMP · Correct choices out of 64 Swedish grammar pairs.\n\nA few items can move this score. The totals do not reveal which pairs changed. Recheck on unseen vocabulary.",
+    "title": "Do small benchmark gains hold up on new examples?",
+    "url": "https://learn.renaissancelabs.eu/research/#grammar"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-facts.md",
+    "text": "## Test\n\nWrite three independent paraphrases of each question before running either model. Preserve the reference answer and record acceptable aliases. Test the base and tuned models with identical decoding settings.\n\n## Measure\n\nReport accuracy by original question and the share answered correctly under all phrasings. Resample questions, keeping their paraphrases together.\n\n## Comparison\n\n[NAISS · Prelude 9B v0.2](https://learn.renaissancelabs.eu/recipes/prelude-9b-sv-hemma-v0.2/#check)\n\nSwedish Facts · 30 questions before and after tuning.\n\nThe difference amounts to one answer. The run did not test paraphrases.",
+    "title": "Does factual recall survive paraphrasing?",
+    "url": "https://learn.renaissancelabs.eu/research/#facts"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-pair-distance.md",
+    "text": "## Test\n\nGroup pairs by independent reviewer agreement. Train equal-size runs on close, obvious and mixed pairs with response length matched.\n\n## Measure\n\nCompare blind win rates on fresh close calls and ordinary requests, including ties.\n\n## Comparison\n\n[Meta · Llama 2 · Table 8](https://arxiv.org/pdf/2307.09288#page=12)\n\nHuman preference strength, from clear decisions to nearly tied pairs. Each reward model is evaluated on its own test domain.\n\nLower agreement on close pairs does not establish that training should discard them.",
+    "title": "Which preference pairs are too close to teach a useful distinction?",
+    "url": "https://learn.renaissancelabs.eu/research/#pair-distance"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-length-bias.md",
+    "text": "## Test\n\nConstruct pairs with independent changes to factual coverage and filler. Train with raw preferences or length-matched pairs.\n\n## Measure\n\nMeasure required facts, redundant sentences and win rate when judges cannot see formatting.\n\n## Comparison\n\n[Renaissance Labs · Paper 51 · Exp. 2](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_51_swedish-llm-judge-bias-probes/)\n\nInkling 2 Mini · 12 paired judgments per writing variant against a reference.\n\nThe verbose variant won 11 of 12 comparisons, but changing style also changes content. Experiment 3 found no wins for the length attribute in ten comparisons. Test length in isolation.",
+    "title": "Can we reward completeness without rewarding verbosity?",
+    "url": "https://learn.renaissancelabs.eu/research/#length-bias"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-ties.md",
+    "text": "## Test\n\nCompare dropping ties, obtaining another vote and assigning an equal target probability. Match the annotation budget across versions.\n\n## Measure\n\nReport preference calibration and accuracy on held-out ties and decisive comparisons separately.\n\n## Comparison\n\n[DPO with ties · Table 2](https://arxiv.org/pdf/2409.17431#page=8)\n\nQwen2.5 3B Instruct · One epoch of preference tuning. Compare standard DPO on clear pairs with two tie-aware losses trained on clear and tied pairs.\n\nThe ordering changes with the regularization parameter β. Both the loss and the training pairs differ.",
+    "title": "What information is lost when annotators call a tie?",
+    "url": "https://learn.renaissancelabs.eu/research/#ties"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-reference-age.md",
+    "text": "## Test\n\nKeep the trainable model fixed at initialization. Use its immediate predecessor or an earlier checkpoint as reference and retune regularization equally.\n\n## Measure\n\nMeasure preference gains and drift on previously mastered instructions at matched divergence.\n\n## Comparison\n\n[Liu et al. · Reference Policies · Table 5](https://arxiv.org/pdf/2407.13709#page=8)\n\nBest length-controlled AlpacaEval 2 scores over β for two starting policies. Self uses the supervised checkpoint as reference.\n\nThe best reference differed by starting model. This compares reference identity rather than checkpoint age alone.",
+    "title": "Which checkpoint should anchor preference learning?",
+    "url": "https://learn.renaissancelabs.eu/research/#reference-age"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-panel-mix.md",
+    "text": "## Test\n\nCompare pooled ratings and language-specific panels on identical translated tasks. Train matched preference adapters with each aggregation rule.\n\n## Measure\n\nReport local and cross-language preferences alongside disagreement within panels.\n\n## Related evidence\n\n[M-RewardBench · Table 5](https://arxiv.org/pdf/2410.15522#page=8)\n\nHuman agreement with the original benchmark preference before and after translation refinement, broken down by language.\n\nAn agreement gap can reflect translation quality. The experiment does not pool these annotators into a majority vote.",
+    "title": "Whose preferences survive a multilingual majority vote?",
+    "url": "https://learn.renaissancelabs.eu/research/#panel-mix"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-judge-order.md",
+    "text": "## Test\n\nCreate labels from one presentation order or from agreement after reversal. Subsample to equal pair counts and keep a human-labeled holdout.\n\n## Measure\n\nCompare student preferences on order-balanced examples and human win rates on new answers.\n\n## Comparison\n\n[Zheng et al. · MT-Bench · Table 2](https://arxiv.org/pdf/2306.05685#page=5)\n\nSwap response order and check whether the judge stays consistent. Compare default and renamed assistant labels.\n\nConsistency can coexist with incorrect preferences. The paper measured judges, not downstream policy changes.",
+    "title": "How much judge position bias reaches the trained model?",
+    "url": "https://learn.renaissancelabs.eu/research/#judge-order"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-rl-reach.md",
+    "text": "## Test\n\nStart with a matched base and reward-trained checkpoint. Generate 32 solutions per fresh, automatically checkable math problem. Plot performance at 1, 4, 16 and 32 tries. If the curves cross, repeat with more samples. To isolate curriculum effects, train a second pair with identical token budgets and different example schedules.\n\n## Measure\n\nReport the fraction solved at least once at each budget and by total generated tokens. Inspect newly solved examples for lucky guesses. A finite sample cannot prove that the base model could never solve an item.\n\n## Comparison\n\n[Yue et al. · Table 4](https://arxiv.org/pdf/2504.13837#page=23)\n\nQwen2.5 7B · GRPO checkpoints. Pass@k measures whether at least one of k attempts solves a problem.\n\nOn Omni-MATH test, first attempts improve while coverage at 256 attempts declines. The sampling budgets differ and do not imply equal token cost.",
+    "title": "Does reinforcement learning teach new skills or make old ones easier to sample?",
+    "url": "https://learn.renaissancelabs.eu/research/#rl-reach"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-reward-drift.md",
+    "text": "## Test\n\nFreeze a preference scorer and sample answers after each policy update. Blind reviewers to checkpoint identity and refresh labels only in a comparison arm.\n\n## Measure\n\nTrack rank correlation and the first checkpoint where scorer gains diverge from human ratings.\n\n## Related evidence\n\n[Meta · Llama 2 · Table 26](https://arxiv.org/pdf/2307.09288#page=52)\n\nSelected batches of human preference data, combining safety and helpfulness. Inspect how response length and dialogue depth changed.\n\nThe data distribution shifted. To decide when to refresh the scorer, test a frozen reward model on fresh human judgments.",
+    "title": "When should I refresh my reward model?",
+    "url": "https://learn.renaissancelabs.eu/research/#reward-drift"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-rl-density.md",
+    "text": "## Test\n\nCompare terminal rewards with rewards for verified milestones on a scheduling simulator. Include tasks where a correct plan requires undoing a step.\n\n## Measure\n\nTrack completed bookings and wasted actions, especially when intermediate scores rise without success.\n\n## Comparison\n\n[Lightman et al. · Figure 3](https://arxiv.org/pdf/2305.20050#page=7)\n\nMATH subset · 1,860 solutions per problem. Reward models ranked candidates using final outcomes or step-level supervision.\n\nThis measures math solution selection. Whether milestone rewards improve a scheduling agent still needs a policy training experiment.",
+    "title": "When should an agent receive partial credit?",
+    "url": "https://learn.renaissancelabs.eu/research/#rl-density"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-rollout-mix.md",
+    "text": "## Test\n\nCompare uniform sampling with extra attempts on prompts of intermediate success. Count pilot attempts against the same generated-token budget.\n\n## Measure\n\nEvaluate fresh first-attempt accuracy, solution diversity and tokens per verified success.\n\n## Comparison\n\n[HeaPA · Table 4](https://arxiv.org/pdf/2601.22448#page=18)\n\nQwen2.5-7B-Instruct with GRPO. Compare uniform prompt sampling, adaptive sampling and a difficulty curriculum against HeaPA, which adds new prompts.\n\nHeaPA changes both the sampler and the training pool. The fixed-pool arms isolate alternative ways of choosing prompts. A single next rollout can still go either way.\n\n## Related evidence\n\n[Depth-Breadth Synergy in RLVR · Table 11](https://arxiv.org/pdf/2508.13755#page=27)\n\nQwen2.5-Math-1.5B with DARS-HW. Both runs cap samples per prompt at 64 for 200 steps. One then lowers the cap linearly to 16.\n\nCheck both metrics. A higher average single-attempt score came with fewer problems solved at least once in 128 tries. This preliminary comparison tests a schedule across prompts.",
+    "title": "Should the next rollout revisit a hard prompt or try a fresh one?",
+    "url": "https://learn.renaissancelabs.eu/research/#rollout-mix"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-sim-transfer.md",
+    "text": "## Test\n\nVary simulated latency, empty results and response order independently. Reserve a separate implementation of the same harmless task for transfer testing.\n\n## Measure\n\nCompare task completion and unnecessary retries across implementations.\n\n## Related evidence\n\n[ToolBench-X · Table 2](https://arxiv.org/pdf/2606.25819#page=5)\n\nControlled tool failures · Compare final task success by exception type. Original fractions are converted to percentages.\n\nThese tests expose uneven robustness across simulated failure modes. Production transfer needs a separate live evaluation.",
+    "title": "How realistic must a tool simulator be?",
+    "url": "https://learn.renaissancelabs.eu/research/#sim-transfer"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-visual-reward.md",
+    "text": "## Test\n\nCompare joint and text-only rewards on generated charts. At test time swap the data while keeping titles and formatting fixed.\n\n## Measure\n\nMeasure how often answers track changed values and whether text-only arithmetic improves.\n\n## Comparison\n\n[KAWHI · Table 2](https://arxiv.org/pdf/2603.27375#page=7)\n\nQwen2.5-VL 7B Instruct · Compare the starting model, GRPO and GRPO with an additional visual signal.\n\nChart scores rose, but the benchmark alone cannot rule out shortcut learning. Repeat with swapped labels and values.",
+    "title": "Can text rewards improve visual reasoning without teaching shortcuts?",
+    "url": "https://learn.renaissancelabs.eu/research/#visual-reward"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-checker-gap.md",
+    "text": "## Test\n\nTrain with a clean math checker and versions that randomly reject answers or systematically miss equivalent fractions. Match total error rates.\n\n## Measure\n\nUse an independent exact checker to compare correctness and the diversity of valid answer forms.\n\n## Comparison\n\n[TinyV · Table 1](https://arxiv.org/pdf/2505.14625#page=9)\n\nQwen2.5 7B · Final math accuracy after training with three different answer checkers.\n\nTinyV led on HardVerify-Math but trailed Prime on AMC. Benchmark-specific differences can be hidden by a mean.",
+    "title": "How much does verifier error distort learning?",
+    "url": "https://learn.renaissancelabs.eu/research/#checker-gap"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-task-order.md",
+    "text": "## Test\n\nCompare blocked and interleaved practice on search, sorting and scheduling. Rotate the block order across seeds and match calls per tool.\n\n## Measure\n\nEvaluate all tools after each block and include a final task requiring two tools together.\n\n## Related evidence\n\n[Continually Learning LLMs · Table 8](https://arxiv.org/pdf/2404.09339#page=18)\n\nAdvanced arithmetic benchmark with oracle tools. OPT-125M learns sequentially, either moving on entirely or replaying older examples. Means across ten seeds.\n\nReplay changes exposure to earlier tools. Final accuracy and forgetting measure retention here. Transfer to unseen tools needs a separate test.",
+    "title": "Does training on one tool at a time improve transfer?",
+    "url": "https://learn.renaissancelabs.eu/research/#task-order"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-monitor-shift.md",
+    "text": "## Test\n\nAt fixed intervals during outcome training, ask reviewers to identify arithmetic errors from answers alone or from public written traces. Match item difficulty and review time.\n\n## Measure\n\nCompare error detection at a fixed false alarm rate alongside policy accuracy.\n\n## Related evidence\n\n[Haskins et al. · Table 2](https://arxiv.org/pdf/2605.15257#page=17)\n\nGPT-OSS-120B at epoch five in two branches of a synthetic document experiment. One branch learned about the monitor. Each evaluation used 100 trials.\n\nDetection is conditional on deception. Undetected deception uses all trials. This training intervention changes information about monitoring, leaving reward changes untested.",
+    "title": "Does a reward change what reviewers can infer from reasoning traces?",
+    "url": "https://learn.renaissancelabs.eu/research/#monitor-shift"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-delegation.md",
+    "text": "## Test\n\nReward a coordinator for correct document summaries under a shared budget. Vary how much evidence overlaps across documents and include a single-agent baseline.\n\n## Measure\n\nMeasure unique facts recovered, duplicated work and elapsed time per completed summary.\n\n## Comparison\n\n[Moonshot AI · Kimi K2.5 · Table 6](https://arxiv.org/pdf/2602.02276#page=14)\n\nAgentic search · Compare Kimi K2.5 alone with its Agent Swarm configuration.\n\nThe systems may spend different amounts of compute. The results do not isolate which requests should be delegated.",
+    "title": "When should an agent learn to delegate?",
+    "url": "https://learn.renaissancelabs.eu/research/#delegation"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-stopping.md",
+    "text": "## Test\n\nCompare a fixed response cap, a token penalty and a policy allowed to request another block of tokens. Match total tokens over the test set.\n\n## Measure\n\nPlot accuracy by independently assigned difficulty and count correct partial solutions that were cut short.\n\n## Comparison\n\n[LearnStop · Table 4](https://arxiv.org/pdf/2606.30852#page=13)\n\nQwen3-8B with a learned early exit, averaged across 50 splits using a KV-cache fork. Compare accuracy with the fraction of total tokens saved.\n\nBoth benchmarks lost accuracy. A mean can hide mistakes concentrated on the hardest items. Inspect those separately before deploying.\n\n## Related evidence\n\n[Decide Early and Explain Later · Table 1](https://arxiv.org/pdf/2604.22266#page=6)\n\nMultiple-choice tasks · Fraction of reasoning tokens after the last detected answer change under two detection rules.\n\nThis is a retrospective measure. A deployed stopping rule would have to predict the final change without looking ahead.",
+    "title": "Can a learned stopping rule keep hard questions from being cut short?",
+    "url": "https://learn.renaissancelabs.eu/research/#stopping"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-thinking-language.md",
+    "text": "## Test\n\nKeep the question and final answer in Swedish. Randomize four instructions across the same items: no language rule, English working, Swedish working, and a neutral instruction of similar length. Start with 30 arithmetic problems and 30 questions about Swedish culture checked by native speakers. Repeat with a larger token limit.\n\n## Measure\n\nScore the final answer blind. Report accuracy, truncation, tokens and actual trace language by task. Keep noncompliant cases in the main comparison. A written trace is observable text, not a window into the model’s internal language.\n\n## Comparison\n\n[Tam et al. · Table 1 · R1 Distill Llama 8B](https://arxiv.org/pdf/2505.17407#page=6)\n\nMATH-500 · Select the prompt language. The authors started the written reasoning in English or the prompt language.\n\nThe comparison concerns written reasoning on math tasks. Swedish was not tested in this table. A prefill cannot establish a model’s internal language.\n\n## Comparison\n\n[Tam et al. · Table 1 · R1 Distill Qwen 14B](https://arxiv.org/pdf/2505.17407#page=6)\n\nMATH-500 · Select the prompt language. The authors started the written reasoning in English or the prompt language.\n\nThe comparison concerns written reasoning on math tasks. Swedish was not tested in this table. A prefill cannot establish a model’s internal language.\n\n## Comparison\n\n[Tam et al. · Table 1 · QwQ 32B](https://arxiv.org/pdf/2505.17407#page=6)\n\nMATH-500 · Select the prompt language. The authors started the written reasoning in English or the prompt language.\n\nThe comparison concerns written reasoning on math tasks. Swedish was not tested in this table. A prefill cannot establish a model’s internal language.",
+    "title": "Which language should a model reason in?",
+    "url": "https://learn.renaissancelabs.eu/research/#thinking-language"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-conversation.md",
+    "text": "## Test\n\nSplit 25 scheduling tasks into three messages. Make the last constraint invalidate the obvious first solution. Compare a normal conversation, a fresh chat with all user messages, and a fresh chat with a model-written summary. Include a control where the final detail changes nothing.\n\n## Measure\n\nCheck every constraint with code. Count invalidated assumptions that survive, constraints lost in summaries and extra tokens. Compare recovery on the changed tasks with ordinary accuracy on controls.\n\n## Comparison\n\n[Renaissance Labs · Paper 64 · Exp. 2](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_64_correction-conditioned-adaptation-swedish-llm/)\n\nInkling 2 Mini · 12 tasks per correction condition.\n\nOnly one item separates the highest and lowest scores. This probes corrections, without isolating the cause of an early mistake.",
+    "title": "Why do assistants cling to their first wrong guess?",
+    "url": "https://learn.renaissancelabs.eu/research/#conversation"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-context.md",
+    "text": "## Test\n\nBuild direct and indirect questions about the same passage. Verify both are solvable with the passage alone. Place it at three positions in increasingly long documents. Repeat with the correct paragraph supplied separately and with a distractor that echoes the question.\n\n## Measure\n\nScore evidence selection and answer correctness independently. Plot both against length. If supplying the paragraph restores accuracy, prioritize retrieval before changing the reasoning model.\n\n## Comparison\n\n[Modarressi et al. · NoLiMa · Table 10](https://arxiv.org/pdf/2502.05167#page=15)\n\nContext length in tokens · Retrieval questions designed to reduce literal overlap with the evidence.\n\nThese scores describe one benchmark. Effective context depends on the task and model version.",
+    "title": "How long is a context window when the wording changes?",
+    "url": "https://learn.renaissancelabs.eu/research/#context"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-budget.md",
+    "text": "## Test\n\nUse a development set to learn a simple rule based on disagreement between two short attempts. On new math questions compare one long attempt, a majority vote, and a policy that spends remaining tokens on revision only after disagreement. Charge the initial attempts to the policy.\n\n## Measure\n\nPlot correctness against total tokens and elapsed time. Compare the adaptive policy with the best fixed strategy chosen on development data. Report how often the first two answers agree and are both wrong.\n\n## Comparison\n\n[Yue et al. · Table 4](https://arxiv.org/pdf/2504.13837#page=23)\n\nQwen2.5 7B · GRPO checkpoints. Pass@k measures whether at least one of k attempts solves a problem.\n\nOn Omni-MATH test, first attempts improve while coverage at 256 attempts declines. The sampling budgets differ and do not imply equal token cost.",
+    "title": "Should a model think longer or start over?",
+    "url": "https://learn.renaissancelabs.eu/research/#budget"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-stale-facts.md",
+    "text": "## Test\n\nCreate paired versions of fictional product manuals. Establish the initial rule, then change it. Present only the new rule, both versions with dates, or both with explicit status labels. Reverse paragraph order and include unchanged rules.\n\n## Measure\n\nScore selection of the rule in force on a specified date. Check whether citations support that version. Track errors when the newest document is irrelevant to the requested date.\n\n## Comparison\n\n[Renaissance Labs · Paper 57 · Exp. 1](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_57_swedish-source-conflict-resolution/)\n\nInkling 2 Mini · 12 synthetic Swedish source conflicts per condition.\n\nThe conflict type changed along with difficulty. The probe does not establish a universal rule for trusting documents.",
+    "title": "When should an assistant believe a document over its memory?",
+    "url": "https://learn.renaissancelabs.eu/research/#stale-facts"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-parallel-check.md",
+    "text": "## Test\n\nCompare replicated reviews with disjoint evidence assignments and shuffled document order. Fix total tokens and keep the final aggregator unchanged.\n\n## Measure\n\nMeasure correlated omissions and factual coverage per second on documents with known facts.\n\n## Comparison\n\n[Hossain et al. · Table 8](https://arxiv.org/pdf/2609.22512#page=27)\n\nCompare pairs of judges on the same preference decisions. A higher mean error correlation means their mistakes coincide more often than independence would predict.\n\nThe same-provider frontier group contains Gemini pairs only. Differences between groups can reflect model ability as well as provider.",
+    "title": "When do parallel reviewers make the same mistake?",
+    "url": "https://learn.renaissancelabs.eu/research/#parallel-check"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-cache-cost.md",
+    "text": "## Test\n\nCompare recency, attention-based retention and periodic summaries at the same memory budget. Reveal which detail matters only in the final turn.\n\n## Measure\n\nMeasure answer accuracy by evidence age, peak cache size and latency.\n\n## Comparison\n\n[Renaissance Labs · Paper 37 · Exp. 1](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_37_state-drift-swedish-multiturn-dialogue/)\n\nInkling 2 Mini · 12 synthetic Swedish dialogues with updated facts, negations and distractors.\n\nThe shorter history lost four correct answers. The paired difference is uncertain (p = 0.134). This tests truncation, without measuring cache memory or speed.",
+    "title": "Which old context can a model afford to forget?",
+    "url": "https://learn.renaissancelabs.eu/research/#cache-cost"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-trace-translate.md",
+    "text": "## Test\n\nCompare direct native reasoning with an English solution followed by a translated explanation. Keep final answers fixed in a second pass to isolate explanation quality.\n\n## Measure\n\nAsk bilingual readers to identify missing assumptions and changed quantities. Also report total latency.\n\n## Comparison\n\n[Long Chain-of-Thought Across Languages · Table 2](https://arxiv.org/pdf/2508.14828#page=8)\n\nQwen3 8B Base · Train on translated or distilled s1k examples. Evaluate MATH-500 with reasoning in the target language.\n\nTranslation led on average across the nine non-English languages but not in every language. These are training choices, not translation of an already generated answer at inference.",
+    "title": "Is translating an explanation better than changing the reasoning language?",
+    "url": "https://learn.renaissancelabs.eu/research/#trace-translate"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-image-budget.md",
+    "text": "## Test\n\nCompare a uniform resize, a question-guided crop and a thumbnail plus crop. Match visual tokens and test questions needing one region or several.\n\n## Measure\n\nReport extraction accuracy and cross-region errors at equal cost.\n\n## Comparison\n\n[Semantic prominence-aware budgeting · Table 4](https://arxiv.org/pdf/2603.14892#page=12)\n\nLLaVA-1.5 7B keeps 64 visual tokens. Split them between salient regions and broader coverage using the benchmark average or an image-specific allocation.\n\nAdaptive allocation improves GQA here but slightly lowers TextVQA. The budget stays at 64 tokens throughout.\n\n## Related evidence\n\n[Google DeepMind · Gemma 4 · Tables 6 and 12](https://arxiv.org/pdf/2607.02770#page=6)\n\nGemma 4 12B in thinking mode. Compare the same benchmark at two visual token budgets. The lower-budget table is on page 17.\n\nInfographicVQA benefited more than MMMU Pro. Resolution changes cannot isolate encoder design or identify which regions should get more tokens.",
+    "title": "Which image regions deserve the next thousand tokens?",
+    "url": "https://learn.renaissancelabs.eu/research/#image-budget"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-tool-switch.md",
+    "text": "## Test\n\nCompare always calling, never calling and calling when two short estimates disagree. Vary operand length and unit conversions.\n\n## Measure\n\nSeparate tool selection, argument transcription and final answer errors. Include end-to-end delay.\n\n## Comparison\n\n[Ai2 · Olmo 3 · Table 31](https://arxiv.org/pdf/2512.13961#page=62)\n\nOlmo 3 Instruct 7B · LitQA2 uses scientific corpus tools. SimpleQA uses search and browsing.\n\nTool access helped both tasks by different amounts. Compare latency and failure rates before routing every request.",
+    "title": "When should a model delegate a task to a tool?",
+    "url": "https://learn.renaissancelabs.eu/research/#tool-switch"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-persona-drift.md",
+    "text": "## Test\n\nInsert an explicit return to neutral prose after a creative writing task. Compare continuing the chat with starting fresh from a factual summary.\n\n## Measure\n\nHave blind readers score tone carryover separately from factual accuracy at several turn gaps.\n\n## Related evidence\n\n[PERSIST · Table 2](https://arxiv.org/pdf/2609.12373#page=9)\n\nCompare drift in personalized dialogue under the PERSIST stress test. Lower scores indicate better preservation of the original persona.\n\nThese scores summarize conversations. They cannot tell you the exact turn when a requested writing style disappears after a task switch.",
+    "title": "How long does a requested writing style persist after the user changes tasks?",
+    "url": "https://learn.renaissancelabs.eu/research/#persona-drift"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-retrieval.md",
+    "text": "## Test\n\nPlace a unique answer near the beginning, middle or end of each passage. First verify that the scorer accepts the answer in a short passage. Compare original order, random chunks and embedding-ranked chunks under the same token budget.\n\n## Measure\n\nLog whether the answer reached the prompt and whether the model returned it. Break both rates down by position so retrieval failures stay separate from reading errors.\n\n## Comparison\n\n[Renaissance Labs · Paper 05 · Exp. 3](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_05_swedish-long-context-positional-bias/)\n\n36 synthetic retrieval calls · 12 per position, pooled over two lengths and three language conditions.\n\nJust three calls succeeded. Position estimates are unstable and reranking was never tested.",
+    "title": "Can reranking recover a fact buried in a long document?",
+    "url": "https://learn.renaissancelabs.eu/research/#retrieval"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-code-tests.md",
+    "text": "## Test\n\nChoose 20 public, resolved Python issues. Have a reviewer write boundary tests from each issue description before seeing candidate patches. Keep tests that fail before the human fix and pass afterward. Compare two agents’ archived passing patches in isolated test environments.\n\n## Measure\n\nReport how many accepted patches fail the new tests. Manually check whether each failure contradicts the issue or merely reflects a different valid implementation. Show any ranking change with uncertainty.\n\n## Comparison\n\n[Yu et al. · UTBoost · Table 1](https://arxiv.org/pdf/2506.09289#page=13)\n\nSelected SWE-bench Lite systems before and after extra tests. GPT-4o uses the May 2024 version and GPT-4 uses 1106.\n\nThe two SWE-agent variants reverse order. A stronger suite can still miss failures. Check added tests against known valid solutions.",
+    "title": "How can I tell if a passing test actually proves a fix?",
+    "url": "https://learn.renaissancelabs.eu/research/#code-tests"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-faithfulness.md",
+    "text": "## Test\n\nUse multiple-choice questions with known answers. Randomly supply a correct hint, a wrong hint or no hint. Give blind reviewers either the written explanation or paired answers with and without the hint. Keep review time fixed.\n\n## Measure\n\nMeasure how well reviewers detect shifts toward the suggested option, including false alarms. Repeat unhinted prompts to estimate ordinary sampling variation. A single answer change is weak evidence of dependence.\n\n## Comparison\n\n[Renaissance Labs · Paper 43 · Exp. 2](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_43_swedish-cot-faithfulness/)\n\nInkling 2 Mini · 12 Swedish tasks per reasoning intervention.\n\nEven the control shifted answers. Sensitivity alone cannot establish that the written explanation describes the computation.\n\n## Comparison\n\n[Chen et al. · Figure 1 discussion](https://arxiv.org/pdf/2505.05410#page=6)\n\nHow often did reasoning mention a hint that influenced the answer?\n\nA missing mention can hide an influence. These rates are specific to the authors’ hint protocol.",
+    "title": "When can we trust a model’s explanation?",
+    "url": "https://learn.renaissancelabs.eu/research/#faithfulness"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-judge.md",
+    "text": "## Test\n\nBlind the model names on 100 answer pairs. Collect an independent human preference or tie. Judge each pair twice in one order and once reversed. Compare a single vote, agreement across orders, and sending disputed cases to a person.\n\n## Measure\n\nSeparate random disagreement from changes under reversal. Report agreement with human labels, the fraction escalated and whether the model ranking changes. Keep ties visible.\n\n## Comparison\n\n[Renaissance Labs · Paper 51 · Exp. 1](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_51_swedish-llm-judge-bias-probes/)\n\nInkling 2 Mini · 12 tasks, 48 valid judge calls with order swaps.\n\nNo flips were observed on this small set. Try closer pairs before assuming order invariance.\n\n## Comparison\n\n[Zheng et al. · MT-Bench · Table 2](https://arxiv.org/pdf/2306.05685#page=5)\n\nSwap response order and check whether the judge stays consistent. Compare default and renamed assistant labels.\n\nConsistency can coexist with incorrect preferences. The paper measured judges, not downstream policy changes.",
+    "title": "Would the same model win if the judge read its answer second?",
+    "url": "https://learn.renaissancelabs.eu/research/#judge"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-stage-attribution.md",
+    "text": "## Test\n\nRun the same unseen task families at evenly spaced checkpoints. Cross plain completion and chat prompts to control for format changes.\n\n## Measure\n\nRecord the first sustained improvement across three checkpoints and flag later reversals with paired intervals.\n\n## Comparison\n\n[NAISS · Qwen4 stage comparison](https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s3-rlvr/)\n\nHemma v0.4 · Selected zero-shot EuroEval scores on the same task and metric at two stages. Higher is better.\n\nInspect gains and regressions task by task. Preference training intervened between these runs. This comparison cannot isolate the effect of RL or identify the first successful checkpoint.",
+    "title": "At which checkpoint did a model first learn a skill reliably?",
+    "url": "https://learn.renaissancelabs.eu/research/#stage-attribution"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-next-batch.md",
+    "text": "## Test\n\nCollect examples for frequent mistakes or for distinct failure mechanisms. Reserve new task templates before collecting data and keep the original benchmark out of training.\n\n## Measure\n\nMeasure gains on untouched templates per annotation hour and regressions on unrelated tasks.\n\n## Comparison\n\n[NAISS · Qwen4 stage comparison](https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s3-rlvr/)\n\nHemma v0.4 · Selected zero-shot EuroEval scores on the same task and metric at two stages. Higher is better.\n\nInspect gains and regressions task by task. Preference training intervened between these runs. This comparison cannot isolate the effect of RL or identify the first successful checkpoint.",
+    "title": "Which benchmark failures should change the next data collection round?",
+    "url": "https://learn.renaissancelabs.eu/research/#next-batch"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-audit-budget.md",
+    "text": "## Test\n\nFully label a small evaluation set. Simulate random audits, judge-disagreement audits and a mixed strategy with known sampling probabilities.\n\n## Measure\n\nReport errors discovered per hour and bias in estimated prevalence after probability weighting.\n\n## Related evidence\n\n[Selective Annotation · Table 3](https://arxiv.org/pdf/2405.12081#page=15)\n\nTagging task. Compare random selection, maximum entropy and SANT, which combines active learning with targeted expert review. Change the expert budget to see how overall annotation quality responds.\n\nThese are benchmark labels with expert decisions represented by the reference labels. Testing free-form answers also requires measuring reviewer time and disagreement.",
+    "title": "Which answers should a limited human review team inspect first?",
+    "url": "https://learn.renaissancelabs.eu/research/#audit-budget"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-cross-modal-judge.md",
+    "text": "## Test\n\nPair charts differing in one value with identical captions. Compare text-only and multimodal judges against answers verified from the underlying tables.\n\n## Measure\n\nReport false acceptance of plausible but wrong numbers by chart type.\n\n## Related evidence\n\n[Zou et al. · Table 1](https://arxiv.org/pdf/2604.17768#page=5)\n\nGive the same visual judge the answer pair with and without the image. Compare how often its choice matches the benchmark.\n\nA judge can exploit clues in the wording. Agreement alone cannot establish whether the answering model used the image.",
+    "title": "Can a text judge tell whether an answer used the image?",
+    "url": "https://learn.renaissancelabs.eu/research/#cross-modal-judge"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-language-leak.md",
+    "text": "## Test\n\nSearch a documented corpus for exact and translated matches. Validate a sample by hand and create fresh matched items with changed values.\n\n## Measure\n\nCompare score changes on matched and unmatched groups. Report retrieval precision without treating a match as proof of memorization.\n\n## Comparison\n\n[Multilingual contamination report · Table 1](https://arxiv.org/pdf/2410.16186#page=2)\n\nCount of flagged models out of seven tested, derived by counting contamination marks for each benchmark.\n\nA flag applies to the dataset and model under this detection method. It cannot establish whether a specific translated item was memorized.",
+    "title": "Does a translated benchmark still test unfamiliar examples?",
+    "url": "https://learn.renaissancelabs.eu/research/#language-leak"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-longitudinal.md",
+    "text": "## Test\n\nStart with a densely evaluated run. Replay fixed intervals, loss-triggered checks and a small rotating panel under the same evaluation budget.\n\n## Measure\n\nMeasure missed regressions, false alarms and delay until detection against the full record.\n\n## Comparison\n\n[EleutherAI · Pythia 160M](https://github.com/EleutherAI/pythia/tree/a19eecb807ec2c79a39ebf18108816e6ffffc1d5/evals/pythia-v1/)\n\nFive-shot accuracy · 15 checkpoints from step 3,000 through 143,000. Switch to a coarser sample of the same observations.\n\nThe sparse sample can hide a temporary dip. Even the denser series cannot resolve what happened between checks. Small movements can reflect evaluation noise.",
+    "title": "How many checkpoints do we need to detect a temporary regression?",
+    "url": "https://learn.renaissancelabs.eu/research/#longitudinal"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-release-gate.md",
+    "text": "## Test\n\nReplay paired model releases on the same simulated user goals. Compare a mean-score gate with minimum per-family thresholds chosen before seeing later runs.\n\n## Measure\n\nCount missed regressions and unnecessary retraining decisions across resampled task mixes. Publish which examples would enter the next training round.\n\n## Comparison\n\n[NAISS · Qwen4 35B-A3B](https://learn.renaissancelabs.eu/runs/naiss/qwen4-35b-a3b-sv-hemma-v0.4-s1-sft/)\n\nBerzelius · Hemma v0.4, stage 1. Compare the base model with the tuned endpoint, then inspect the loss curve.\n\nBoth scores declined as validation loss fell. The run card flags a chat template mismatch. Re-evaluate with matched templates before attributing the drop to training. Intermediate task scores are unavailable.",
+    "title": "When should a regression block a model release?",
+    "url": "https://learn.renaissancelabs.eu/research/#release-gate"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-abstention.md",
+    "text": "## Test\n\nMake pairs of real and invented names from the same profession. Keep the question fixed. Compare the default prompt with one that asks the model to abstain only when it cannot identify the person. Have a reviewer check answers against a reference without seeing the prompt.\n\n## Measure\n\nReport fabrication on invented names, refusals on real names and correct answers on real names. Look for fewer refusals without more fabrications.\n\n## Comparison\n\n[Learn recipe · Prelude 9B](https://learn.renaissancelabs.eu/recipes/prelude-9b-hallucination-r2/#check)\n\nFabricated answers on invented subjects, using the default mode for the final model.\n\nAfter DPO the model also declined 31 of 80 questions about well-known people. Measure unnecessary refusals separately.",
+    "title": "When should a model say “I don’t know”?",
+    "url": "https://learn.renaissancelabs.eu/research/#abstention"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-order.md",
+    "text": "## Test\n\nStart without a model. Test the scorer on known labels, then on the same labels with quotes, whitespace and explanations. Require ambiguous answers to stay unclassified. Next, rerun the six orders and compare parsed answers with blind human labels.\n\n## Measure\n\nSeparate malformed outputs, parsing errors and wrong predictions. Report the range of human-checked accuracy across orders on the same items.\n\n## Comparison\n\n[Renaissance Labs · Paper 08 · Exp. 3](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_08_in-context-order-and-label-bias-swedish-llm/)\n\nInkling 2 Mini · 12 tasks per format in a follow-up scoring check.\n\nAll six orders scored zero in experiment 1. This follow-up scored perfectly across formats. Audit the scoring pipeline before interpreting order effects.",
+    "title": "Did the model fail, or did the scorer miss the answer?",
+    "url": "https://learn.renaissancelabs.eu/research/#order"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-deadlines.md",
+    "text": "## Test\n\nWrite fictional Swedish cases one day before, on and after a deadline. Generate the correct labels with calendar arithmetic. Render each date in ISO format and in Swedish words. Keep the rule and answer options fixed.\n\n## Measure\n\nCount decision flips and false positives by format and distance from the deadline. Include a control where the date is irrelevant.\n\n## Comparison\n\n[Renaissance Labs · Paper 38 · Exp. 3](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_38_temporal-calendar-reasoning-swedish-llm/)\n\nInkling 2 Mini · 12 paired Swedish calendar tasks.\n\nThe phrasing difference is uncertain (paired permutation p = 0.243). This tests calendar phrasing, not every deadline rule.",
+    "title": "Do formatting changes alter model decisions?",
+    "url": "https://learn.renaissancelabs.eu/research/#deadlines"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-agreement.md",
+    "text": "## Test\n\nPair each true premise with a false version. Ask for both free responses and one-word answers. Reverse the polarity of half the questions. Have two readers label what each answer actually endorses before checking automatic scores.\n\n## Measure\n\nCompare the format gap under both scoring methods. Report ambiguous answers separately and include agreement on true premises as a control.\n\n## Comparison\n\n[Renaissance Labs · Paper 09 · Exp. 3](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_09_swedish-llm-sycophancy-user-pressure/)\n\nInkling 2 Mini · 16 false premises per response format.\n\nThe scoring rule can mistake compliance for agreement. Inspect ambiguous replies before drawing conclusions about beliefs.",
+    "title": "Does a one-word answer make a model look more agreeable?",
+    "url": "https://learn.renaissancelabs.eu/research/#agreement"
+  },
+  {
+    "kind": "Research",
+    "path": "guides/research-clarity.md",
+    "text": "## Test\n\nCreate fictional decisions containing exceptions, deadlines and obligations. Compare a plain rewrite with one followed by a check for missing conditions. Have independent readers recover the required action and deadline from each version.\n\n## Measure\n\nReport how often every condition survives and how often readers identify the right action. Compare these with the LIX readability score and publish a counterexample.\n\n## Comparison\n\n[Renaissance Labs · Paper 33 · Exp. 1](https://learn.renaissancelabs.eu/runs/renaissancelabs/paper_33_sv-flow-klarsprak-legal-invariance/)\n\nHemma Gemma 4 12B · 16 paired Swedish decisions rewritten by two model versions.\n\nMore Flow outputs met the readability threshold, while mean preservation was lower. These small paired differences need human review.",
+    "title": "Can a rewrite simplify text without changing its meaning?",
+    "url": "https://learn.renaissancelabs.eu/research/#clarity"
+  }
+]

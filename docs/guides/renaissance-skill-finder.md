@@ -1,0 +1,5 @@
+# renaissance-skill-finder
+
+Use for AI lab, evaluation, Hugging Face Hub, Nordic/Swedish open-data, dataset-quality, RL grader auditing, local Apple Silicon LLM training, volunteer GPU compute, pre-publication audit, or narrated explainer-video requests where a Renaissance Labs skill (skills.renaissancelabs.eu) might help, even if the user did not ask for a skill. Trigger on Hugging Face dataset/model/org search, AI benchmark discovery, lm-eval/EuroEval/AstridEval, Swedish LLM evaluation or TT-språket judging, dataset quality or multilingual grammar scoring, RL/Harbor/Lean grader auditing, tokenizer fertility or LoRA subspace analysis, SCB/Kolada/SSB/StatBank open statistics, NeMo synthetic personas, MLX QLoRA fine-tuning on Mac, EuroEval volunteer GPU donation, pre-release OPSEC/rigor checks, or Remotion narrated explainer videos. Do not use for generic web apps, UI styling, ordinary CRUD/SQL, or unrelated tasks.
+
+[Original source](https://skills.renaissancelabs.eu/skill/renaissance-skill-finder/)
