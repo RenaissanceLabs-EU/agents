@@ -181,3 +181,23 @@ fetch('corpus.json').then(r=>r.json()).then(data=>{
   render('harness')
   route()
 }).catch(()=>{list.textContent='Could not load the guides. Reload to try again.'})
+
+const sceneDescriptions={
+  checkpoint:'Compare training and validation loss before choosing a checkpoint.',
+  loss:'Investigate a loss spike while validation continues to improve.',
+  gpu:'Trace a slowdown across four simulated GPUs.',
+  cluster:'Compare queue times and plan the GPU budget for a run.',
+  monitor:'See how the monitor flags three incidents while a healthy control keeps training.'
+}
+for(const button of document.querySelectorAll('#scenes button')){
+  button.onclick=()=>{
+    for(const b of document.querySelectorAll('#scenes button'))b.setAttribute('aria-pressed',String(b===button))
+    const view=button.dataset.view
+    const url='assets/studio-'+view+'.png'
+    document.getElementById('sceneCaption').textContent=sceneDescriptions[view]
+    document.getElementById('shot').alt=sceneDescriptions[view]
+    document.getElementById('shot').src=url
+    document.getElementById('shotLink').href=url
+    document.getElementById('fullShot').href=url
+  }
+}

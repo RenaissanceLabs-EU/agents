@@ -20,7 +20,13 @@ import urllib.request
 import zipfile
 
 BASE = Path(__file__).resolve().parents[1]
-APP = getattr(globals().get('__loader__'), 'archive', None)
+FROZEN = getattr(sys, 'frozen', False)
+if FROZEN and sys.platform.startswith('linux'):
+    if 'LD_LIBRARY_PATH_ORIG' in os.environ:
+        os.environ['LD_LIBRARY_PATH'] = os.environ['LD_LIBRARY_PATH_ORIG']
+    else:
+        os.environ.pop('LD_LIBRARY_PATH', None)
+APP = str(Path(sys._MEIPASS)/'agents.pyz') if FROZEN else getattr(globals().get('__loader__'), 'archive', None)
 SITE = 'https://agents.renaissancelabs.eu'
 
 
@@ -197,7 +203,10 @@ def run_tool(name, arguments):
             for member in z.namelist():
                 if member.startswith(script.split('/')[0]+'/'):
                     z.extract(member,work)
-        raise SystemExit(subprocess.call([sys.executable,str(Path(work)/script),*arguments]))
+        python = shutil.which('python3') if FROZEN else sys.executable
+        if not python:
+            raise ValueError('Install Python 3 to run external skill scripts')
+        raise SystemExit(subprocess.call([python,str(Path(work)/script),*arguments]))
 
 
 def main(argv=None):
@@ -240,7 +249,10 @@ def main(argv=None):
         p.add_argument('--site',default=SITE)
         p.add_argument('--download',type=Path,help='Save a verified pack to a new file without installing it')
     a=parser.parse_args(argv)
-    if a.cmd=='chat':
+    if a.cmd=='studio':
+        import cockpit
+        cockpit.launch(a,search)
+    elif a.cmd=='chat':
         training_console.chat(a,search,main)
     elif a.cmd=='memory':
         memory.dispatch(a,signals)
@@ -283,6 +295,8 @@ def main(argv=None):
 
 if __name__=='__main__':
     try:
+        if FROZEN and len(sys.argv)==1:
+            sys.argv.append('studio')
         main()
     except (OSError,ValueError,KeyError,sqlite3.Error,subprocess.CalledProcessError) as err:
         sys.exit(str(err))

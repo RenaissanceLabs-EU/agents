@@ -270,6 +270,23 @@ def chat(args,search,cli):
 
 
 def register(commands):
+    studio=commands.add_parser('studio',help='Open the graphical training workspace')
+    import argparse
+    studio.add_argument('--worker',action='store_true',help=argparse.SUPPRESS)
+    studio.add_argument('--investigator',help='Optional alert reviewer, e.g. ollama:MODEL. Enable in Monitor.')
+    studio.add_argument('--port',type=int,default=0)
+    studio.add_argument('--no-open',action='store_true')
+    studio.add_argument('--provider',default='codex')
+    studio.add_argument('--project')
+    mode=studio.add_mutually_exclusive_group()
+    mode.add_argument('--cluster-only',action='store_true',help='Anonymous Hopper load and waits only, without job monitoring')
+    mode.add_argument('--showcase',action='store_true',help='Isolated synthetic Studio tour without SSH or providers')
+    mode.add_argument('--replay',action='store_true',help='Run deterministic monitoring scenarios offline')
+    mode.add_argument('--berzelius',action='store_true',help='Follow your jobs over the existing SSH session')
+    studio.add_argument('--account',help='Slurm account for project overview')
+    studio.add_argument('--archive',type=Path,help='Path to a local Renaissance Runs checkout')
+    mode.add_argument('--demo',action='store_true')
+    mode.add_argument('--metrics',type=Path)
     p=commands.add_parser('chat',help='Interactive training console or one question')
     p.add_argument('--provider',default='codex',help='Comma-separated providers with optional :model')
     p.add_argument('--project')

@@ -1,6 +1,21 @@
 # Renaissance Labs Agents
 
-Static preview for agents.renaissancelabs.eu. Serve only the docs directory.
+[Download Renaissance Studio](https://github.com/RenaissanceLabs-EU/agents/releases/latest) or visit [Agents](https://agents.renaissancelabs.eu/).
+
+## Native Mac app
+
+Unzip Renaissance Studio on an Apple silicon Mac running macOS 14 or newer. Move it to Applications and open it. Studio starts in Training demo. The SwiftUI client uses Swift Charts and a bundled local helper. It needs no browser or separate Python installation.
+
+- Select **Berzelius** to use an existing SSH control session with the alias `berzelius`. Sign in via Terminal when prompted. Select **Connect Runs archive** to include your local Renaissance Runs checkout. The folder stays on your Mac. Open metrics accepts a JSONL file.
+- Install and sign in to the Codex and Antigravity CLIs separately. Select Codex, Antigravity or Both agents. Sending shares the question, recent thread history and relevant guide excerpts. The paperclip includes selected metrics and up to 24 samples per curve. Chat also uses real providers in demo mode.
+- Choose **Widgets → New widget** or ask an agent to create a widget. Review its proposal in Widgets before saving. Choose a metric, optional threshold and scope. The native renderer accepts declarative widgets only. DeepSeek Harness React plugins require their original host.
+- **Alert replay** tests incidents offline. Live watches are opt-in per job and can continue after closing the app. Stop them in Alerts. Sampling GPU usage creates an overlapping Slurm step. Cluster overview does not sample GPUs.
+
+## CLI and skills
+
+The Linux x86-64 archive contains a CLI. Extract it and run `./renaissance --help`. The portable Python 3.10+ build also supports optional tools such as the DeepSeek SDK. External scripts may require Python and their own dependencies. The screenshot gallery shows the CLI's browser companion.
+
+Serve only the docs directory for a local site preview.
 
     python3 -m http.server 8817 --bind 127.0.0.1 --directory docs
     python3 docs/agents.pyz --help
@@ -10,6 +25,8 @@ Static preview for agents.renaissancelabs.eu. Serve only the docs directory.
 The Python zipapp contains the same skills.zip served to other hosts. See [the CLI guide](cluster-training/references/harness.md) for dataset checks, local Ollama retrieval, offline benchmark search, installation and Slurm planning. The CLI has no submit or cancel operation. Bundled tools have their own permissions and dependencies. Read their instructions before use.
 
 ## Source and release process
+
+GitHub Actions runs tests and packages the checked-in Python app on release branches. With Python 3.13 and PyInstaller 6.22.3 installed, run `bash scripts/build-native.sh` on the target architecture. The Mac build needs Xcode. CI produces a development build. Public Mac releases go through Developer ID signing and Apple notarization separately.
 
 The checked-in site works independently. Rebuilding needs Python 3.10+, Git, a clean pinned RenaissanceLabs-EU/learn checkout and a RenaissanceLabs-EU/skills repository containing the pinned objects. Set LEARN_ROOT and SKILLS_ROOT to override the default siblings learn-research and skills. See sources.json for exact commits.
 

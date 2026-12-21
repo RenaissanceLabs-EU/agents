@@ -92,13 +92,18 @@ def build():
         files['cluster-training/references/'+Path(doc['path']).name]=('# '+doc['title']+'\n\n'+doc['text']+link+'\n').encode()
     assert len(set(d['path'] for d in docs))==len(docs)
     files['cluster-training/LICENSE']=(ROOT/'LICENSE').read_bytes()
-    for path in ['SKILL.md','scripts/rl.py','scripts/experiment_memory.py','scripts/training_console.py']:
+    for path in ['SKILL.md','scripts/rl.py','scripts/experiment_memory.py','scripts/training_console.py','scripts/cockpit.py','scripts/studio.html','scripts/berzelius.py','scripts/health.py','scripts/guardian.py']:
         files['cluster-training/'+path]=(ROOT/'cluster-training'/path).read_bytes()
     files['cluster-training/corpus.json']=encode(docs)
     revision=dict(learn=learn,skills=skills)
     files['cluster-training/sources.json']=encode(revision)
     built=archive(files)
     output={'skills.zip':built,'agents.pyz':archive({'__main__.py':files['cluster-training/scripts/rl.py'],
+            'guardian.py':files['cluster-training/scripts/guardian.py'],
+            'health.py':files['cluster-training/scripts/health.py'],
+            'berzelius.py':files['cluster-training/scripts/berzelius.py'],
+            'studio.html':files['cluster-training/scripts/studio.html'],
+            'cockpit.py':files['cluster-training/scripts/cockpit.py'],
             'training_console.py':files['cluster-training/scripts/training_console.py'],'experiment_memory.py':files['cluster-training/scripts/experiment_memory.py'],'skills.zip':built,'corpus.json':encode(docs)}),'corpus.json':encode(docs),
             'SKILL.md':files['cluster-training/SKILL.md']}
     for d in docs:

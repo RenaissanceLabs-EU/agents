@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renaissance · Training studio</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#fff;--wash:#f6f7f9;--soft:#eceef2;--edge:#e5e7eb;--ink:#191c23;--muted:#69717e;--accent:#4858d9;--tint:#eef0ff;--orange:#ce792a;--red:#c34444;color-scheme:light}
+.dark{--bg:#141519;--wash:#191b20;--soft:#252830;--edge:#2d3038;--ink:#eeeff4;--muted:#a2a8b7;--accent:#9daaff;--tint:#262942;--orange:#f1ad6d;--red:#ff9090;color-scheme:dark}
+body{margin:0;display:flex;height:100dvh;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.15px;font-variant-numeric:tabular-nums}
+button,select,input,textarea{font:inherit;color:inherit;letter-spacing:inherit;background:transparent;border:0;min-width:0}
+button,select{cursor:pointer}button{border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:7px 9px;text-align:left}
+button:hover,select:hover{background:var(--soft)}button:disabled{opacity:.42;cursor:default}
+svg{display:block;flex:none}button svg{width:17px;height:17px}
+nav,main,aside{display:flex;flex-direction:column;min-width:0}
+nav{background:var(--wash);width:clamp(222px,18vw,276px);border-right:1px solid var(--edge);flex:none;padding:0 12px 12px}
+header,.row{display:flex;align-items:center;gap:10px}
+header{height:58px;flex:none;padding:0 18px;font-weight:580;border-bottom:1px solid var(--edge)}
+nav header{padding:0 6px;font-size:16px;letter-spacing:-.55px;border:0}
+.push{margin-left:auto}nav button{justify-content:flex-start;width:100%;height:36px}
+nav header button{width:auto}nav .current{background:var(--soft);font-weight:540}
+#new{border:1px solid var(--edge);background:var(--bg);box-shadow:0 1px 2px #00000006;margin:8px 0}
+#new:hover{border-color:var(--muted)}
+small,.muted,.caption{color:var(--muted);font-size:12px;font-weight:450}
+.caption{margin:22px 10px 6px;font-weight:550}
+#threads{overflow:auto;flex:1}
+.clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dot{width:7px;height:7px;background:var(--muted);border-radius:50%;display:inline-block;flex:none;margin:0 5px}
+.running{background:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.failed,.failure{background:var(--red)}
+main{flex:1}main header{padding-left:12px}
+#feed{flex:1;overflow:auto;scrollbar-width:thin}
+.inner{max-width:780px;width:100%;padding:0 clamp(16px,3vw,48px);margin:auto}
+#messages{padding-top:30px;font-size:15px;line-height:1.62;overflow-wrap:anywhere}
+.msg{margin-bottom:26px;white-space:pre-wrap;animation:enter .2s ease-out}
+.me{width:fit-content;max-width:88%;background:var(--wash);border-radius:20px;padding:11px 17px;margin-left:auto}
+.identity{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-bottom:10px}
+.identity svg{color:var(--accent)}
+h2{font-size:19px;letter-spacing:-.5px;line-height:1.3;margin:10px 0}
+p{margin:10px 0}
+table{width:100%;border-spacing:0;border:1px solid var(--edge);border-radius:11px;overflow:hidden;font-size:13px;margin:18px 0}
+td,th{padding:10px;text-align:right;border-top:1px solid var(--edge)}
+th{border:0;background:var(--wash);font-weight:500;color:var(--muted)}
+td:first-child,th:first-child{text-align:left}
+.action{color:var(--accent);padding-left:0;font-size:13px}
+#composer{padding-bottom:18px}
+#box{border:1px solid var(--edge);border-radius:21px;padding:12px;background:var(--bg);box-shadow:0 3px 14px #00000009,0 1px 3px #00000005}
+#box:focus-within{border-color:var(--muted)}
+textarea{display:block;width:100%;resize:none;outline:none;padding:4px 5px;min-height:60px;max-height:160px;font-size:15px}
+select{font-size:13px;border-radius:7px;padding:6px;max-width:50%}
+#send{background:var(--ink);color:var(--bg);border-radius:50%;height:33px;width:33px}
+#attach{font-size:12px;color:var(--muted);padding:6px;gap:5px}
+#attach.on{background:var(--tint);color:var(--accent)}
+#review{max-height:88px;overflow:auto;font:12px/1.5 monospace;overflow-wrap:anywhere;background:var(--wash);border-radius:8px;padding:8px}
+#review:empty{display:none}
+aside{width:clamp(345px,30vw,510px);border-left:1px solid var(--edge);flex:none}
+#detail{overflow:auto;padding:20px 22px}
+#detail select{font-size:17px;font-weight:600;max-width:65%;padding:0;letter-spacing:-.35px}
+#status{font-size:12px;display:flex;align-items:center;gap:4px;text-transform:capitalize}
+section{padding:21px 0;border-bottom:1px solid var(--edge)}
+section:last-child{border:0}
+.stats{display:flex;gap:12px;justify-content:space-between}
+.stats b{display:block;font-size:20px;font-weight:550;letter-spacing:-.7px;margin-top:3px}
+h3{margin:0;font-size:14px;font-weight:580}
+.toggle{background:var(--wash);padding:3px;border-radius:8px}
+.toggle button{padding:3px 9px;font-size:12px;color:var(--muted);border-radius:6px}
+.toggle button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px #0002}
+#graph{position:relative;margin:14px 0 8px;cursor:crosshair}
+#tip{position:absolute;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:7px;font-size:12px;pointer-events:none;top:0}
+.legend{display:flex;gap:18px;font-size:12px;color:var(--muted)}
+.legend span:before{content:'';display:inline-block;width:14px;height:3px;background:var(--accent);vertical-align:middle;margin-right:6px;border-radius:3px}
+.legend span+span:before{background:var(--orange)}
+.device{display:grid;grid-template-columns:52px 1fr 36px;align-items:center;gap:12px;font-size:12px;margin:13px 0}
+.track{background:var(--soft);height:7px;border-radius:8px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--accent);border-radius:8px;transition:width .6s}
+#runs{max-height:32vh;overflow:auto}
+#runs small{font-size:11px}
+#mode{padding:12px 8px;border-top:1px solid var(--edge)}
+#shade,#navClose,#mobile,#back{display:none}
+.hideNav nav,.hidePanel aside{display:none}
+#pending{color:var(--accent);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.5}}@keyframes enter{from{transform:translateY(4px);opacity:.2}}
+@media(max-width:1080px){nav{display:none}.openNav nav{display:flex;position:fixed;inset:0 auto 0 0;z-index:3;width:255px}.openNav #shade{display:block;position:fixed;inset:0;background:#0004;z-index:2}#navClose{display:flex}}
+@media(max-width:810px){aside{display:none}.showPanel aside{display:flex;width:100%;border:0}.showPanel main{display:none}#mobile svg{width:clamp(38px,14vw,76px);height:28px}#mobile{display:flex;background:var(--wash);margin:8px 14px 0;flex:none;font-size:12px;justify-content:space-between}#back{display:flex}header{height:50px}#messages{padding-top:15px}.inner{padding:0 15px}#composer{padding-bottom:10px}.stats b{font-size:18px}td,th{padding:7px}#attach span{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+#cluster{font-size:12px;padding:6px 9px;background:var(--wash);white-space:nowrap;margin-left:auto}
+#cluster:not([hidden])+#panel{margin:0}
+#overview{overflow:auto;padding:0 22px 24px}
+#overview .track{margin:14px 0 6px}
+#overview h2{margin:0 0 5px}
+#overview button{font-size:13px}
+#overview .job{display:block;width:100%;padding:10px 0;border-radius:0;border-bottom:1px solid var(--edge);text-align:left;overflow-wrap:anywhere}
+#overview .job small{display:block}
+#overview .job:hover{background:var(--wash)}
+#overview .job:disabled{opacity:1}
+#runs{flex-shrink:0;max-height:42vh}
+#runs button{height:44px}
+#runs button .clip{display:block;font-size:12px}
+#runs button small{display:block}
+#runs button b{font-weight:550}
+#overview .stats b{font-size:17px}
+#login,#sample{background:var(--tint);color:var(--accent);font-size:12px}
+#overview .toggle{margin-top:12px;display:inline-flex}
+#sampleNote{margin-top:6px}
+#source{white-space:nowrap}
+#overview .row{flex-wrap:wrap}
+@media(max-width:540px){#title{font-size:12px}main header{padding:0 6px;gap:3px}#cluster{font-size:11px}}
+
+#health{overflow:auto;flex:1;padding:26px clamp(14px,3vw,48px) 40px}
+#health>div{max-width:740px;margin:auto}
+#health h2{font-size:23px;margin:0 0 6px}
+#health .row{flex-wrap:wrap;gap:6px}
+#health button,#monitorButton,#watchBox button{font-size:13px;font-weight:510}
+#monitorButton{margin-left:auto;background:var(--wash);white-space:nowrap}
+#monitorButton:not([hidden])~button{margin-left:0}
+#monitorButton.alarm{color:var(--red);background:color-mix(in srgb,var(--red) 9%,var(--bg))}
+#watchBox{margin:16px 0 0;padding:12px;background:var(--wash);border-radius:11px}
+#watchBox label{display:block;font-size:12px;margin:6px 0}
+#watchBox button,#health .primary{background:var(--ink);color:var(--bg)}
+#watchBox small{display:block;margin-bottom:8px}
+#health .scenario{padding:16px 0 18px;border-bottom:1px solid var(--edge)}
+#health .scenario small{display:block;margin-top:8px}
+#health .scenario button:not(.primary){background:var(--wash)}
+#health .scenario button:hover{opacity:.76}
+#health h3{margin:22px 0 10px}
+#health .watchRow{width:100%;display:grid;grid-template-columns:1fr 92px 96px;align-items:center;text-align:left;gap:10px;padding:10px 6px}
+#health .watchRow svg{width:92px;height:29px}
+#health .watchRow small{display:block;font-size:11px}
+.watchRow span:last-child{text-align:right;font-size:12px}
+#health article{border-top:1px solid var(--edge);padding:14px 0}
+#health article p{margin:5px 0;font-size:13px}
+#health .bad{color:var(--red)}
+#health .muted{line-height:1.55}
+#health .track{height:4px;margin:14px 0 0}
+#health .track i{transition:none}
+#health details{font-size:12px;color:var(--muted);margin:18px 0}
+#health summary{cursor:pointer}
+#alarm{margin:10px 16px 0;justify-content:start;background:var(--wash);color:var(--red);font-size:13px}
+@media(max-width:620px){#monitorButton{font-size:11px;padding:6px}#monitorButton:not([hidden])~#cluster{max-width:108px;overflow:hidden}#health .watchRow{grid-template-columns:1fr 60px 100px;gap:6px}#health .watchRow svg{width:60px}}
+
+#health .connection{border-left:3px solid var(--orange);padding:6px 12px;margin:12px 0;background:var(--wash);border-radius:0 8px 8px 0}
+#health .connection p,#health .analysis p{margin:4px 0}
+#health .analysis{padding:10px 14px;background:var(--wash);border-radius:12px;margin-top:8px;font-size:13px}
+#health .analysis b{font-weight:560}
+#health .analysis .model{border-top:1px solid var(--edge);margin-top:8px;padding-top:8px;white-space:pre-wrap}
+#health .outages{display:flex;flex-wrap:wrap;align-items:center;margin-top:8px;gap:6px}
+#health .outages button{padding:4px 7px;font-size:12px}
+#health .agentSetting{display:block;color:var(--muted);font-size:12px;margin:12px 0}
+
+.capacity{display:flex;height:12px;border-radius:4px;overflow:hidden;gap:2px;margin:12px 0;background:var(--wash)}
+.capacity i{background:var(--accent)}
+.capacity i:nth-child(2){background:var(--soft)}
+.capacity i:last-child{background:repeating-linear-gradient(120deg,var(--muted),var(--muted) 1px,var(--soft) 1px,var(--soft) 4px)}
+.load .row{justify-content:space-between}
+.load .number{font-size:23px;font-weight:600;letter-spacing:-.7px}
+.load p{font-size:12px;color:var(--muted);margin:7px 0 0}
+.load table{font-variant-numeric:tabular-nums;margin:12px 0 6px}
+.load td,.load th{padding:9px 5px}
+.load caption{text-align:left;font-weight:550;margin-bottom:6px}
+.load .muted{line-height:1.55}
+@media(max-width:540px){#monitorButton:not([hidden])~#cluster{max-width:126px}}
+
+.racks{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:15px 0}
+.rack{display:flex;gap:2px;background:var(--wash);padding:4px;border-radius:4px}
+.rack i{flex:1;height:14px;background:var(--accent);border-radius:1.5px}
+.rack i.free{background:var(--edge)}
+.rack i.down{background:repeating-linear-gradient(130deg,var(--muted),var(--muted) 1px,var(--soft) 1px,var(--soft) 4px)}
+.qbars{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;align-items:end;margin:15px 0 8px;font-size:11px;text-align:center}
+.qbars i{display:block;background:var(--accent);border-radius:3px 3px 0 0;margin:4px auto;width:80%}
+.qbars small{font-size:10px}
+.load summary{cursor:pointer;font-size:13px;font-weight:550;margin-top:12px}
+#capacityPage{width:min(1020px,94%);margin:0 auto;padding:24px 12px}
+#capacityPage header{padding:0 0 18px;font-size:18px}
+#capacityPage section.load{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+#capacityPage .rack i{height:28px}
+#capacityPage .load .number{font-size:32px}
+#capacityPage p,#capacityPage small{font-size:13px}
+#capacityPage .qbars small{font-size:12px}
+#capacityPage h3{margin:0 0 12px;font-size:17px}
+#capacityPage td,#capacityPage th{font-size:14px;padding:12px 8px}
+#capacityPage .load .row{margin-bottom:8px}
+#capacityPage .metrics{margin-bottom:14px}
+.load .metrics{margin-top:16px}
+.load .metrics b{display:block;font-size:17px}
+#capacityPage .metrics b{font-size:22px}
+@media(max-width:760px){#capacityPage section.load{grid-template-columns:1fr;gap:24px}#capacityPage header{font-size:15px}#capacityPage .rack i{height:16px}}
+
+.tour #new,.tour #find,.tour #alarm,.tour #discuss,.tour .scenario,.tour #composer{display:none!important}
+.tour #feed .msg{animation:none}
+.tour nav header{margin-bottom:5px}
+.tour #messages{padding-bottom:12px}
+.tour .identity{color:var(--accent)}
+.tour .identity+*{margin-top:0}
+.tour .focusChart{margin:18px 0;border:1px solid var(--edge);border-radius:14px;padding:17px}
+.focusChart svg{width:100%;margin:12px auto 0}
+.focusChart .row{justify-content:space-between}
+.focusChart small{font-size:12px}
+.tour #tourNav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:12px;border-top:1px solid var(--edge)}
+#tourNav button{font-size:13px;font-weight:510}
+#tourNav button.current{background:var(--tint);color:var(--accent)}
+.tour #tourNav small{width:100%;text-align:center}
+.tour .flag{display:inline-block;font-size:12px;color:var(--accent);border-radius:5px;background:var(--tint);padding:2px 6px}
+.tour .device{margin:15px 0}
+.tour .track{height:8px}
+.tour .load h3{margin-top:9px}
+.tour #health .watchRow{grid-template-columns:1fr 92px 126px}
+@media(max-width:600px){.tour #health .watchRow{grid-template-columns:1fr 60px 110px}.tour #tourNav button{padding:5px}}
+</style>
+<body><div id="shade"></div>
+<nav><header><span class="logo"></span>Renaissance<button id="navClose" class="push" title="Close sidebar" data-icon="close"></button></header>
+<button id="new" data-icon="new">New chat</button><button id="find" data-icon="search">Search chats</button>
+<input hidden id="query" placeholder="Search conversations">
+<div class="caption">Training runs</div><div id="runs"></div>
+<div class="caption">Conversations</div><div id="threads"></div>
+<div class="muted" id="mode"></div><button id="theme" data-icon="moon">Change theme</button>
+</nav>
+<main><header><button title="Toggle sidebar" data-icon="side" id="side"></button><span class="clip" id="title">Training studio</span><button hidden id="monitorButton">Monitor</button><button hidden id="cluster"></button><button class="push" id="panel" title="Run inspector" data-icon="graph"></button></header>
+<button id="mobile"></button>
+<button id="alarm" hidden aria-live="polite"></button>
+<div id="health" hidden><div id="report"></div></div><div id="feed"><div class="inner" id="messages"></div></div>
+<div class="inner" id="composer"><div id="box"><div id="review"></div>
+<textarea id="ask" rows="2" placeholder="Ask about training…" aria-label="Message"></textarea>
+<div class="row"><button id="attach" title="Attach run metrics for this message" data-icon="plus"><span>Run snapshot</span></button>
+<select aria-label="Provider" id="provider"></select><button class="push" id="send" title="Send message" data-icon="arrow"></button></div></div></div></main>
+<aside><header><button id="back" data-icon="left">Chat</button><span id="panelTitle">Run inspector</span><small id="source" class="push"></small><button title="Close inspector" data-icon="close" id="close"></button></header>
+<div id="overview" hidden></div><div id="detail"><div class="row"><select id="run" aria-label="Training run"></select><span id="status" class="push"></span></div>
+<div id="watchBox" hidden></div><section class="stats" id="stats"></section>
+<section><div class="row"><h3 id="chartTitle">Loss</h3><div class="push toggle"><button id="all" class="on">All</button><button id="recent">Last 50</button></div></div>
+<div id="graph"></div><div class="legend" id="legend"><span>Training</span><span>Validation</span></div></section>
+<section><div class="row"><h3>GPU utilization</h3><small id="avg" class="push"></small></div><div id="gpu"></div><button hidden id="sample" title="Runs one nvidia-smi step inside this existing allocation">Sample GPU</button><div class="muted" id="sampleNote"></div></section>
+<section><h3>Run context</h3><p class="muted" id="info"></p><button class="action" id="discuss">Discuss this run ↗</button></section>
+</div></aside>
+<script>
+const $=id=>document.getElementById(id),body=document.body,headers={'X-Session':'__SESSION__','Content-Type':'application/json'}
+const paths={side:'M3 4H21V20H3Z M9 4V20',graph:'M3 3V21H21 M6 16L11 10L15 13L21 5',new:'M12 4H5Q3 4 3 6V19Q3 21 5 21H18Q20 21 20 19V12 M10 14L11 10L19 2L22 5L14 13Z',search:'M18 10A7.5 7.5 0 1 1 3 10A7.5 7.5 0 1 1 18 10 M16 16L22 22',moon:'M20 15A9 9 0 1 1 9 3Q6 16 20 15Z',close:'M6 6L18 18 M18 6L6 18',arrow:'M12 20V4 M5 11L12 4L19 11',plus:'M4 12H20 M12 4V20',left:'M20 12H4 M11 5L4 12L11 19',chat:'M3 4H21V17H10L4 21V17H3Z'}
+function icon(i){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>'}
+const logo='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor">'+Array.from({length:6},(_,i)=>'<ellipse cx="12" cy="12" rx="4" ry="11" transform="rotate('+i*30+' 12 12)"/>').join('')+'</svg>'
+document.querySelector('.logo').innerHTML=logo
+document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const num=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:4})
+const label=p=>({'codex':'Codex','google':'Antigravity','codex,google':'Codex + Antigravity'}[p]||p)
+const narrow=()=>innerWidth<=810
+matchMedia('(max-width:810px)').onchange=()=>{if(state?.capacityOnly)return;overview=false;panel(!narrow());if(state)render()}
+let state,chosen,short=false,attachment=null,threads=[],current,shown=[],busy=false
+let liveStarted=false,overview=false,team=false,notice='',sampleNote='',previousView=''
+function duration(seconds){
+ if(seconds==null)return '—'
+ return Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+Math.floor(seconds%60)+'s'
+}
+async function post(path,data){
+ const res=await fetch(path,{method:'POST',headers,body:JSON.stringify(data)})
+ const out=await res.json()
+ if(!res.ok)throw Error(out.error||'Try refreshing Studio')
+ return out
+}
+function showOverview(on){
+ overview=on;panel(true);render()
+}
+$('cluster').onclick=()=>showOverview(!overview)
+$('sample').onclick=async()=>{
+ const job=run().job
+ sampleNote='Reading GPU counters…';render()
+ try{await post('/gpu',{job});sampleNote=''}catch(e){sampleNote=e.message}
+ render()
+}
+function waitTime(v){
+ if(v==null)return '—'
+ if(v>=86400)return Math.floor(v/86400)+'d '+Math.floor((v%86400)/3600)+'h'
+ if(v<60)return v+'s'
+ const m=Math.round(v/60)
+ return m<60?m+'m':Math.floor(m/60)+'h '+m%60+'m'
+}
+function capacity(p,demo=false,full=false){
+ if(!p)return '<section><h3>Cluster load</h3><p class="muted">No cluster-wide readings available.</p></section>'
+ const row=(heading,d)=>'<tr><td>'+heading+'</td><td>'+num(d.count)+'</td><td>'+waitTime(d.average)+'</td><td>'+waitTime(d.median)+'</td></tr>'
+ let html='<section class="load"><div><div class="row"><h3>Hopper cluster</h3><small>'+(demo?'Simulated':new Date(p.updated*1000).toLocaleTimeString())+'</small></div>'
+ if(p.total){
+   html+='<div class="row"><span class="number">'+Math.round(p.busy/p.total*100)+'% allocated</span><small>'+num(p.nodes)+' nodes · '+p.total+' GPUs</small></div>'
+   html+='<div class="racks">'+p.layout.map(([n,k,available],idx)=>'<div class="rack" title="'+k+' of '+n+' allocated">'+Array.from({length:n},(_,i)=>'<i class="'+(i<k?'':available?'free':'down')+'"></i>').join('')+'</div>').join('')+'</div>'
+   html+='<div class="row muted"><span>'+p.busy+' allocated</span><span>'+p.free+' free</span><span>'+p.blocked+' unavailable</span></div><p>Each block is one GPU. Hatching marks unallocated GPUs on restricted or offline nodes.</p>'
+ }else html+='<p>GPU allocation unavailable</p>'
+ if(p.pending&&p.running){
+  html+='<table><caption>Visible queue · array tasks counted separately</caption><thead><tr><th>State</th><th>Tasks</th><th>Mean</th><th>Median</th></tr></thead><tbody>'+row('Pending',p.pending)+row('Running',p.running)+'</tbody></table><p>Pending measures time waiting so far. Running measures the wait before launch for tasks still active.</p>'
+  if(p.pending.samples!==p.pending.count||p.running.samples!==p.running.count)html+='<p>Valid timestamps for '+p.pending.samples+' pending and '+p.running.samples+' running tasks.</p>'
+ }
+ html+='</div><div><h3>Time to start · last 24 hours</h3>'
+ const d=p.starts
+ if(d){
+   html+='<div class="metrics row">'+[['Median',d.median],['Mean',d.average],['90th percentile',d.p90]].map(([k,v])=>'<div><small>'+k+'</small><b>'+waitTime(v)+'</b></div>').join('')+'</div>'
+   html+='<div class="qbars">'+d.buckets.map((n,i)=>'<div>'+num(n)+'<i style="height:'+Math.round(n/Math.max(...d.buckets)*(full?106:56))+'px"></i><small>'+['&lt;5m','5–30m','30–60m','1–4h','4–24h','≥1d'][i]+'</small></div>').join('')+'</div><p>'+num(d.count)+' starts with valid submission times. Includes holds, dependencies and array limits.</p>'
+ }else html+='<p>No recent start records available.</p>'
+ if(p.reasons){
+   const names={JobArrayTaskLimit:'Array limit',Dependency:'Dependency',Priority:'Priority',Resources:'Resources',JobHeldUser:'User hold',AssocGrpGRESRunMinutes:'Account limit'}
+   html+='<details '+(full?'open':'')+'><summary>Why tasks are waiting</summary>'+Object.entries(p.reasons).map(([k,n])=>'<div class="device" style="grid-template-columns:100px 1fr 34px"><span>'+esc(names[k]||k)+'</span><div class="track"><i style="width:'+n/p.pending.count*100+'%"></i></div>'+n+'</div>').join('')+'</details>'
+ }
+ return html+'</div></section>'
+}
+function capacityPage(c){
+ if(!$('capacityPage')){
+   body.innerHTML='<div id="capacityPage"><header><span>'+logo+'</span>Renaissance <span class="muted">/ Berzelius</span><button class="push" id="toggleTheme">Theme</button></header><div id="summary"></div></div>'
+   body.style.overflow='auto'
+   $('toggleTheme').onclick=()=>body.classList.toggle('dark')
+ }
+ const key=[c.updated,c.reason,c.connected].join()
+ if($('summary').dataset.key===key)return
+ $('summary').dataset.key=key
+ const issue=c.reason==='session'?'Sign in again via ssh -fN berzelius.':'Scheduler data unavailable.'
+ $('summary').innerHTML=(c.connected?'':c.checking?'<p>Reading Slurm…</p>':'<p>'+issue+' Previous readings may be stale.</p>')+(c.pressure?capacity({...c.pressure,updated:c.updated},false,true):'')+'<p class="muted">Aggregate Slurm data · Refreshes every three minutes · Job monitoring off</p>'
+}
+function project(){
+ if(state.pressure){
+   $('cluster').hidden=false
+   $('cluster').textContent='Cluster · '+Math.round(state.pressure.busy/state.pressure.total*100)+'%'
+   $('panelTitle').textContent=overview?'Berzelius':'Run inspector'
+   $('overview').hidden=!overview
+   if(overview)$('overview').innerHTML=capacity(state.pressure,true)+'<section><h3>Replay data</h3><p class="muted">This view uses simulated Slurm responses. No cluster requests are made.</p><button id="toRun">Back to run</button></section>'
+   if(overview)$('toRun').onclick=()=>showOverview(false)
+   return
+ }
+ const c=state.cluster
+ if(!c)return
+ $('cluster').hidden=false
+ const jobs=c.jobs||[],mine=jobs.filter(j=>j.owner===c.user),running=mine.filter(j=>j.state==='RUNNING').length
+ $('cluster').innerHTML=dot(c.connected?'running':'')+'Berzelius · '+(c.connected?running+' running':c.checking?'Checking':'Offline')
+ $('panelTitle').textContent=overview?'Cluster':'Run inspector'
+ $('overview').hidden=!overview
+ if(!overview)return
+ const active=state.runs.filter(r=>r.status==='running'),n=active.reduce((a,r)=>a+r.allocated,0)
+ const balance=c.limit&&c.used!=null
+ const rows=jobs.filter(j=>team?j.owner!==c.user:j.owner===c.user)
+ let html='<section><h2>Berzelius</h2><small>'+esc(c.account||'Hopper')+'</small><p class="muted">'+(c.connected?'Connected over SSH':c.checking?'Checking SSH…':'Offline · last readings may be stale')+(c.updated?' · '+new Date(c.updated*1000).toLocaleTimeString():'')+'</p>'
+ if(!c.connected&&!c.checking&&c.reason!=='session')html+='<p>'+esc(c.explanation)+'</p><button id="retryCluster">Retry now</button>'
+ if(!c.connected&&!c.checking&&c.reason==='session')html+='<button id="login">Sign in via Terminal ↗</button><p class="muted">Complete MFA in your SSH terminal. Studio reconnects automatically.</p><small>'+esc(notice)+'</small>'
+ html+='</section>'+capacity(c.pressure)+'<section><h3>Project allocation</h3>'
+ if(balance)html+='<p><b>'+num(+(c.limit-c.used).toFixed(2))+'</b> of '+num(c.limit)+' h remaining</p><div class="track"><i style="width:'+Math.min(100,c.used/c.limit*100)+'%"></i></div><small>'+num(c.used)+' h used by project · '+num(c.mine)+' h by you</small><p class="muted">Rolling 30 days · projinfo</p>'
+ else html+='<p class="muted">Waiting for allocation data</p>'
+ html+='</section><section><div class="stats"><div><small>Running</small><b>'+running+'</b></div><div><small>Queued</small><b>'+mine.filter(j=>j.state==='PENDING').length+'</b></div><div><small>Your GPUs</small><b>'+n+'</b></div></div><div class="toggle"><button id="mine" class="'+(!team?'on':'')+'">My jobs</button><button id="team" class="'+(team?'on':'')+'">Teammates</button></div>'
+ html+=rows.map((j,i)=>'<button data-row="'+i+'" class="job" '+(team?'disabled':'')+'>'+esc(j.name)+'<small>'+esc(j.job+' · '+j.owner+' · '+j.state)+'</small><small>'+esc(j.state==='PENDING'?'Waiting '+duration(j.wait)+' · '+j.reason+' · Estimated start '+j.start:'Queued '+duration(j.wait)+' · '+j.left+' left')+'</small></button>').join('')||'<p class="muted">'+(c.connected?'No active jobs in this view.':'Connect to check the queue.')+'</p>'
+ html+='</section>'
+ if(previousView===html)return
+ previousView=html;$('overview').innerHTML=html
+ $('mine').onclick=()=>{team=false;project()};$('team').onclick=()=>{team=true;project()}
+ if($('retryCluster'))$('retryCluster').onclick=()=>monitorAction('retry')
+ if($('login'))$('login').onclick=async()=>{
+  try{await post('/login',{});notice='Waiting for sign-in…'}catch{notice='Run ssh -fN berzelius in Terminal.'}
+  project()
+ }
+ $('overview').querySelectorAll('[data-row]').forEach(b=>b.onclick=()=>{
+  const r=state.runs.find(r=>r.job===rows[b.dataset.row].job)
+  if(r)choose(r.name)
+ })
+}
+let reportOpen=false,watchError='',reportKey='',watchKey=''
+function reportMode(open){
+ reportOpen=open
+ $('health').hidden=!open
+ for(const id of ['feed','composer'])$(id).hidden=open
+ if(narrow())panel(false)
+ if(current)$('title').textContent=open?'Run monitor':current.title
+ if(state)render()
+}
+$('monitorButton').onclick=()=>reportMode(!reportOpen)
+$('alarm').onclick=()=>reportMode(true)
+async function monitorAction(action,extra={}){
+ try{
+   const next=await post('/watch',{action,...extra})
+   Object.assign(state,next);watchError=''
+ }catch(e){watchError=e.message}
+ render()
+}
+function renderWatch(r){
+ const h=state.health
+ if(!h)return
+ const demo=h.tick!=null,events=h.events,active=events.filter(e=>e.end==null),jobs=Object.keys(h.jobs)
+ const stamp=t=>demo?'+'+Math.floor(t/60)+' min':new Date(t*1000).toLocaleTimeString()
+ const lookup=id=>state.runs.find(a=>a.job===id)
+ const labelFor=id=>lookup(id)?.name.split(' · ')[0]||id
+ $('monitorButton').hidden=false
+ $('monitorButton').className=active.length&&!reportOpen?'alarm':''
+ $('monitorButton').textContent=reportOpen?'Chat':active.length?active.length+(active.length===1?' alert':' alerts'):'Monitor'
+ $('title').textContent=reportOpen?'Run monitor':current?.title||'New chat'
+ $('alarm').hidden=reportOpen||!active.length
+ if(active.length)$('alarm').textContent=labelFor(active[0].job)+' · '+active[0].title+'  ›'
+ const box=$('watchBox'),watch=h.jobs[r?.job]
+ box.hidden=demo||!r||(!watch&&(r.status!=='running'||!state.cluster?.connected))
+ const key=JSON.stringify([r?.job,watch?.gpu,watch?.finished,watchError])
+ if(!box.hidden&&key!==watchKey){
+   watchKey=key
+   box.innerHTML=(watch?'<small>'+(watch.finished?'Job ended':('Watching progress and loss'+(watch.gpu?' · GPU sampling on':'')))+'</small><button id="watchToggle">Stop monitoring</button>':'<small>Check reported steps and loss every 45 seconds. A local worker continues after Studio closes. Stop monitoring here.</small><label><input id="autoGPU" type="checkbox"> Sample GPU every 3–4 min</label><small>Each sample runs one nvidia-smi step inside this allocation.</small><button id="watchToggle">Monitor job</button>')+esc(watchError)
+   $('watchToggle').onclick=()=>monitorAction(watch?'stop':'start',{job:r.job,gpu:!!$('autoGPU')?.checked})
+ }
+ if(!reportOpen)return
+ const sig=JSON.stringify([h,state.cluster?.updated,watchError,chosen])
+ if(sig===reportKey)return
+ reportKey=sig
+ let html='<div class="row"><h2>'+(active.length?active.length+' active alert'+(active.length===1?'':'s'):events.length?'All alerts cleared':jobs.length?'No alerts':'Choose a job to monitor')+'</h2></div>'
+ html+='<div class="muted">'+(demo?'Synthetic runs · Local checks only':jobs.length+' selected jobs · '+(h.background?'Background monitoring enabled':'No active checks'))+'</div>'
+ if(h.link?.reason){
+   html+='<div role="status" class="connection"><b>'+esc(h.link.title)+'</b><p>'+esc(h.link.tip)+'</p><p class="muted">Checks paused · last readings are stale. '+(demo?'Simulated outage.':'Next retry '+stamp(h.next)+'.')+'</p><button class="primary" data-op="'+(demo?'reconnect':'retry')+'">'+(demo?'Restore connection':'Retry now')+'</button></div>'
+ }
+ if(demo){
+   html+='<div class="scenario"><div class="row"><button class="primary" data-op="play">'+(h.playing?'Pause':h.tick===22?'Replay':'Play')+'</button><button data-op="step" '+(h.tick>=22?'disabled':'')+'>+3 min</button><button '+(h.tick===22?'disabled':'')+' data-op="'+(h.tick<15?'faults':'finish')+'">'+(h.tick<15?'Jump to alerts':'Show recovery')+'</button><button data-op="reset">Reset</button><small class="push">'+stamp(h.tick*180)+' / 66 min</small></div><div class="track"><i style="width:'+h.tick/22*100+'%"></i></div><small>Reset starts after 30 minutes of healthy training. Each tick advances three simulated minutes.</small><div class="outages"><small>Simulate</small><button data-op="session">Expired SSH</button><button data-op="network">Network loss</button><button data-op="scheduler">Slurm outage</button></div></div>'
+ }else{
+   if(h.canNotify)html+='<p><label><input type="checkbox" id="desktop" '+(h.desktop?'checked':'')+'> macOS notifications for new alerts</label></p>'
+   if(!jobs.length)html+='<p>Open a running job in Berzelius and select <b>Monitor job</b>. GPU sampling is optional.</p>'
+ }
+ if(h.investigator||h.model){
+  html+='<label class="agentSetting"><input id="investigate" type="checkbox" '+(h.model?'checked':'')+'> Automatic review · '+esc((h.model||h.investigator).split(':')[0])+'<br>Send recent numbers and the alert type once per incident. Run names, cluster logs and chat history stay local.</label>'
+ }
+ html+=esc(watchError)
+ if(jobs.length)html+='<h3>Watched runs</h3>'
+ for(const job of jobs){
+   const d=lookup(job),fault=active.find(e=>e.job===job)
+   const kind=fault?.title==='Low GPU use'?'GPU':fault?.title==='Progress stalled'?'Step':d?.reward?'Reward':'Loss'
+   const ys=kind==='GPU'?h.jobs[job].gpu_history:kind==='Step'?h.jobs[job].steps:(d?.reward||d?.train||[]).slice(-32).map(p=>p[1])
+   const min=kind==='GPU'?0:Math.min(...ys),max=kind==='GPU'?100:Math.max(...ys)
+   const line=ys.map((v,i)=>i*90/(ys.length-1||1)+','+(26-22*(v-min)/(max-min||1))).join(' ')
+   const status=h.link?.reason?'Stale':fault?fault.title:h.jobs[job].finished?'Ended':!demo&&!state.cluster?.connected?'Offline':d?.step==null?'No steps':'Watching'
+   html+='<button class="watchRow" data-job="'+esc(job)+'"><span class="clip">'+esc(d?.name||job)+'<small>Step '+num(d?.step)+(d?.reward?' · Reward '+num(d.reward_value):' · Loss '+num(d?.loss))+'</small></span><svg aria-label="'+kind+' history" viewBox="0 0 92 29"><polyline points="'+line+'" fill="none" stroke="'+(fault?'var(--red)':'var(--accent)')+'" stroke-width="2"/></svg><span class="'+(fault?'bad':'')+'">'+status+' ›<small>'+(d?.gpu?.length?avg(d.gpu)+'% GPU':h.jobs[job].gpu?'Awaiting GPU':'GPU off')+'</small></span></button>'
+ }
+ if(!demo){
+   for(const job of jobs)if(!lookup(job))html+='<button data-stop="'+esc(job)+'">Stop watching '+esc(job)+'</button>'
+ }
+ if(events.length)html+='<h3>Incident history</h3>'
+ for(const e of events){
+   const a=e.analysis
+   html+='<article><div class="row"><b class="'+(e.end==null?'bad':'')+'">'+esc(e.title)+'</b><small>'+esc(labelFor(e.job))+'</small><small class="push">'+stamp(e.start)+(e.end!=null?' · '+esc(e.resolution)+' '+stamp(e.end):'')+'</small></div><p>'+esc(e.evidence)+'</p>'
+   if(a){
+     html+='<div class="analysis"><b>Local investigation</b>'+(a.finding!==e.evidence?'<p>'+esc(a.finding)+'</p>':'')+'<p><b>Next check</b> · '+esc(a.action)+'</p>'
+     if(a.status)html+='<div class="model"><small>'+'Agent priority · '+esc(a.status)+'</small>'+(a.report?'<p>'+esc(a.report)+'</p>':'')+'</div>'
+     html+='</div>'
+   }else html+='<p class="muted">'+esc(e.tip)+'</p>'
+   html+='</article>'
+ }
+ html+='<details><summary>Detection rules</summary><p>Two successive training losses above the previous median by more than 30%, six median absolute deviations and 0.1. Reward is excluded.</p><p>Three distinct GPU samples below 30% average utilization. Two samples at 45% or higher clear the warning.</p><p>Unchanged step for the longer of 15 minutes or four typical reporting intervals. Allow one hour before the cadence is known. Missing metrics are not zeroes.</p></details>'
+ const expanded=$('report').querySelector('details[open]')
+ $('report').innerHTML=html
+ if(expanded)$('report').querySelector('details').open=true
+ $('report').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>monitorAction(b.dataset.op))
+ $('report').querySelectorAll('[data-job]').forEach(b=>b.onclick=()=>{const d=lookup(b.dataset.job);if(d)choose(d.name)})
+ if(h.link?.reason)$('report').querySelectorAll('[data-op="play"],[data-op="step"],[data-op="finish"],[data-op="faults"]').forEach(b=>b.disabled=true)
+ $('report').querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>monitorAction('stop',{job:b.dataset.stop}))
+ if($('investigate'))$('investigate').onchange=e=>monitorAction('investigator',{enabled:e.target.checked})
+ if($('desktop'))$('desktop').onchange=e=>monitorAction('notify',{enabled:e.target.checked})
+}
+function run(){return state?.runs?.find(r=>r.name===chosen)}
+function panel(open){body.classList.toggle('showPanel',open&&narrow());body.classList.toggle('hidePanel',!open&&!narrow());requestAnimationFrame(chart)}
+function hide(){body.classList.remove('openNav')}
+$('side').onclick=()=>body.classList.toggle(innerWidth<=1080?'openNav':'hideNav')
+$('navClose').onclick=$('shade').onclick=hide
+$('panel').onclick=()=>{if(overview)showOverview(false);else panel(narrow()||body.classList.contains('hidePanel'))}
+$('close').onclick=$('back').onclick=()=>panel(false)
+$('mobile').onclick=()=>showOverview(false)
+$('theme').onclick=()=>body.classList.toggle('dark')
+$('find').onclick=()=>{$('query').hidden=!$('query').hidden;$('query').value='';$('query').focus();list()}
+$('query').oninput=list
+$('run').onchange=e=>choose(e.target.value)
+function choose(name){overview=false;sampleNote="";attach(null);chosen=name;hide();panel(true);render()}
+function dot(s){return '<i class="dot '+esc(s)+'"></i>'}
+function render(){
+ project();renderWatch(run());const r=run(),names=state.runs.map(d=>d.name)
+ $('source').textContent=state.error||(state.cluster&&!state.cluster.connected?'Offline':state.mode)
+ $('mode').textContent=(state.project||'Local workspace')+' · '+state.mode
+ const order=[...state.runs].sort((a,b)=>rank(a)-rank(b))
+ function rank(d){return d.status==='running'?0:d.status==='archived'?3:d.train.length?1:2}
+ const signature=JSON.stringify([chosen,order.map(d=>[d.name,d.status])])
+ if($('runs').dataset.version!==signature){
+ $('runs').dataset.version=signature
+ $('runs').innerHTML=order.map(d=>'<button class="'+(chosen===d.name?'current':'')+'">'+dot(d.status)+'<span class="clip">'+esc(d.name.split(' · ')[0])+'<small>'+esc([d.job,d.status].filter(Boolean).join(' · '))+'</small></span></button>').join('')||'<small>No recorded runs</small>'
+ Array.from($('runs').children).forEach((b,i)=>b.onclick=()=>choose(order[i].name))}
+ if(JSON.stringify(shown)!==JSON.stringify(names)){
+   $('run').replaceChildren(...names.map(n=>new Option(n.split(' · ')[0],n)));shown=names
+ }
+ $('detail').style.display=r&&!overview?'':'none'
+ if(r){
+  const tail=(r.reward||r.train).slice(-80).map(p=>p[1]),min=Math.min(...tail),max=Math.max(...tail)
+  const points=tail.map((v,i)=>i*75/(tail.length-1||1)+','+(25-22*(v-min)/(max-min||1))).join(' ')
+  $('mobile').innerHTML='<span class="clip">'+esc(r.name)+(state.mode==='Synthetic demo'?' · Demo':'')+'</span><svg viewBox="0 0 76 28"><polyline points="'+points+'" fill="none" stroke="var(--accent)" stroke-width="1.5"/></svg><span>'+(r.reward?'Reward '+num(r.reward_value):r.loss!=null?'Loss '+num(r.loss):(r.allocated||0)+' GPUs')+'</span>'+(r.gpu?.length?'<span>GPU '+avg(r.gpu)+'%</span>':'')+' ›'
+ }else $('mobile').textContent='No run data'
+ $('attach').disabled=!r
+ if(!r){$('source').textContent=state.error||'No samples yet';if(state.cluster&&!overview)showOverview(true);return}
+ $('run').value=r.name
+ $('status').innerHTML=state.health?.link?.reason||state.cluster&&!state.cluster.connected&&!r.date?'Stale':dot(r.status)+esc(r.status)
+ $('chartTitle').textContent=r.reward?'GRPO reward':'Loss'
+ $('legend').innerHTML=r.reward?'<span>Reward</span>':(r.train.length?'<span>Training</span>':'')+(r.val.length?'<span>Validation</span>':'')
+ $('stats').innerHTML=(r.job?[['Step',r.step],r.reward?['Reward',r.reward_value]:['Train loss',r.loss],['GPU-hours',r.hours]]:[['Step',r.step],['Train loss',r.loss],['Tokens / s',r.tokens_per_sec]]).map(([k,v])=>'<div><small>'+k+'</small><b>'+num(v)+'</b></div>').join('')
+ const g=r.gpu||[]
+ $('avg').textContent=g.length?avg(g)+'% average':''
+ $('gpu').innerHTML=g.map((v,i)=>'<div class="device"><span>GPU '+i+'</span><div class="track"><i style="width:'+v+'%"></i></div><span>'+Math.round(v)+'%</span></div>').join('')||'<p class="muted">No GPU telemetry for this run.</p>'
+ $('sample').hidden=!(state.cluster?.connected&&r.status==='running')
+ $('sampleNote').textContent=sampleNote||(r.sampled&&state.health?.tick==null?'Measured '+new Date(r.sampled*1000).toLocaleTimeString()+' · nvidia-smi':'')
+ if(r.job){
+  $('gpu').insertAdjacentHTML('afterbegin','<p class="muted">'+num(r.allocated)+' allocated · '+esc(r.node||r.source||'Runs archive')+'</p>')
+  if(r.vram)$('gpu').insertAdjacentHTML('beforeend','<small>Memory used / total · GiB<br>'+r.vram.map(([u,t],i)=>'GPU '+i+' · '+(u/1024).toFixed(1)+' / '+(t/1024).toFixed(1)).join('<br>')+'</small>')
+  $('info').textContent=[r.source,'Job '+r.job,r.stage,r.date,r.elapsed!=null?duration(r.elapsed):'',r.kl?'KL '+r.kl_value:'',r.final_nll?'Final validation NLL '+r.final_nll:'',state.cluster?.connected||r.date||state.health?.tick!=null?'':'Offline · cached readings'].filter(Boolean).join(' · ')
+ }else $('info').textContent=(state.mode==='Synthetic demo'?'Simulated measurements. ':'')+r.train.length+' training samples and '+r.val.length+' validation samples in the current window.'
+ chart()
+}
+const avg=g=>Math.round(g.reduce((a,b)=>a+b,0)/g.length)
+$('all').onclick=()=>range(false);$('recent').onclick=()=>range(true)
+function range(s){short=s;$('all').classList.toggle('on',!s);$('recent').classList.toggle('on',s);chart()}
+function chart(){
+ if(state?.capacityOnly)return
+ const r=run(),el=$('graph'),w=el.clientWidth
+ if(!r||!w)return
+ const a=(r.reward||r.train).slice(short?-50:0),b=r.val.slice(short&&!a.length?-50:0).filter(([x])=>!short||x>=(a[0]?.[0]??0))
+ const pts=a.concat(b),ys=pts.map(p=>p[1]),xs=pts.map(p=>p[0])
+ if(!pts.length){el.textContent='No loss samples reported';el.onpointermove=null;return}
+ const lo=Math.min(...ys),hi=Math.max(...ys),min=Math.min(...xs),max=Math.max(...xs)
+ const X=x=>42+(w-58)*(x-min)/(max-min||1),Y=y=>12+151*(hi-y)/(hi-lo||1)
+ let svg='<svg width="100%" height="191" style="font-size:10px;fill:var(--muted)" role="img" aria-label="Loss by training step">'
+ for(let i=0;i<5;i++){
+   let y=12+i*151/4,x=min+(max-min)*i/4
+   svg+='<path stroke="var(--edge)" stroke-dasharray="3 3" d="M42 '+y+'H'+(w-12)+'"/><text x="0" y="'+(y+3)+'">'+(hi-(hi-lo)*i/4).toFixed(hi-lo<.01?4:hi-lo<.1?3:2)+'</text>'
+   if(i===0||(max!==min&&(i===4||max-min>=4)))svg+='<text x="'+X(x)+'" y="184" text-anchor="middle">'+num(Math.round(x))+'</text>'
+ }
+ for(const [data,color] of [[a,'var(--accent)'],[b,'var(--orange)']]){
+  if(!data.length)continue
+  const path='M'+data.map(([x,y])=>X(x)+','+Y(y)).join(' L'),[x,y]=data.at(-1)
+  svg+='<path d="'+path+'" stroke="'+color+'" stroke-width="1.9" fill="none" stroke-linejoin="round"/><circle cx="'+X(x)+'" cy="'+Y(y)+'" r="3" fill="'+color+'"/>'
+ }
+ el.innerHTML=svg+'<path id="cross" stroke="var(--muted)" stroke-dasharray="2 3"/></svg><div id="tip" hidden></div>'
+ el.onpointermove=e=>{
+   const pos=e.clientX-el.getBoundingClientRect().left
+   const near=pts.reduce((p,q)=>Math.abs(X(p[0])-pos)<Math.abs(X(q[0])-pos)?p:q)
+   $('cross').setAttribute('d','M'+X(near[0])+' 10v153')
+   $('tip').hidden=false;$('tip').textContent='Step '+near[0]+' · '+(r.reward?'Reward ':a.includes(near)?'Train ':'Val ')+num(near[1])
+   $('tip').style.left=Math.max(0,Math.min(w-$('tip').offsetWidth,pos-65))+'px'
+ }
+ el.onpointerleave=()=>{if($('tip')){$('tip').hidden=true;$('cross').removeAttribute('d')}}
+}
+new ResizeObserver(chart).observe($('graph'))
+function list(){
+ $('threads').replaceChildren()
+ for(const t of threads.filter(t=>t.title.toLowerCase().includes($('query').value.toLowerCase()))){
+   const b=document.createElement('button');b.innerHTML=icon('chat')+'<span class="clip">'+esc(t.title)+'</span>';b.className=t===current?'current':''
+   b.onclick=()=>openThread(t);$('threads').append(b)
+ }
+}
+function openThread(t){
+ if(reportOpen)reportMode(false)
+ if(current)current.draft=$('ask').value
+ current=t;overview=false;chosen=state.runs.some(r=>r.name===t.run)?t.run:chosen;$('ask').value=t.draft||'';attach(null);hide();panel(false)
+ if(!narrow())panel(true)
+ render();messages()
+}
+$('new').onclick=()=>{const t={title:'New chat',messages:[],run:chosen};threads.unshift(t);openThread(t);$('ask').focus()}
+function messages(){
+ list();$('title').textContent=current.title
+ $('messages').innerHTML=current.messages.map(m=>m.me?'<div class="msg me">'+esc(m.text)+'</div>':'<div class="msg"><div class="identity">'+logo+esc(m.name)+'</div>'+(m.demo||esc(m.text).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'))+(m.guides?.length?'<details><summary class="muted">Field guides consulted</summary>'+m.guides.map(esc).join('<br>')+'</details>':'')+'</div>').join('')||'<h2>What are you training?</h2><p class="muted">Attach a run snapshot to share its metrics for one turn. Chats are saved locally.</p><button class="action suggest">Which signals should I check before restarting?</button>'
+ if(current.pending)$('messages').insertAdjacentHTML('beforeend','<p id="pending">Waiting for '+esc(current.pending)+'…</p>')
+ document.querySelectorAll('.suggest').forEach(b=>b.onclick=()=>{$('ask').value=b.textContent;$('ask').focus();update()})
+ $('feed').scrollTop=$('feed').scrollHeight;update()
+}
+function attach(data){attachment=data;$('review').textContent=data?'Sharing once · '+JSON.stringify(data):'';$('attach').classList.toggle('on',!!data)}
+function snapshot(){
+ const r=run()
+ if(r){const {name,status,step,loss,val_loss,tokens_per_sec,gpu}=r;attach({source:r.source||state.mode,name,status,step,loss,val_loss,tokens_per_sec,gpu,sampled:r.sampled,job:r.job,allocated:r.allocated,gpu_hours:r.hours,rewards:r.reward?.slice(-8),kl:r.kl?.slice(-8),training:r.train.slice(-8),validation:r.val.slice(-8),final_nll:r.final_nll})}
+}
+$('attach').onclick=()=>attachment?attach(null):snapshot()
+$('discuss').onclick=()=>{if(reportOpen)reportMode(false);snapshot();if(narrow())panel(false);$('ask').value='What should I check next for this run?';$('ask').focus();update()}
+function update(){$('send').disabled=!$('ask').value.trim()||!!current?.pending}
+$('ask').oninput=()=>{update();$('ask').style.height='auto';$('ask').style.height=$('ask').scrollHeight+'px'}
+$('ask').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('send').click()}}
+$('send').onclick=async()=>{
+ const question=$('ask').value.trim(),providers=$('provider').value.split(','),t=current,snap=attachment
+ if(!question||!t||t.pending)return
+ if(!t.messages.length)t.title=question.slice(0,60)
+ const prior=t.messages.slice(),turn=crypto.randomUUID();t.id??=crypto.randomUUID()
+ t.messages.push({me:true,text:question+(snap?'\n↳ '+snap.name+' · step '+num(snap.step):'')})
+ t.pending=providers.map(label).join(' + ');t.run=chosen;attach(null);$('ask').value='';$('ask').style.height='auto';messages()
+ await Promise.all(providers.map(async provider=>{
+  try{
+   const history=prior.filter(m=>m.provider===provider&&!m.private).map(m=>'Q: '+m.q+'\nA: '+m.text).join('\n').slice(-3600)
+   const result=await fetch('/ask',{method:'POST',headers,body:JSON.stringify({thread:t.id,turn,run:t.run,question,provider,history,snapshot:snap})})
+   const data=await result.json()
+   t.messages.push({name:label(provider),text:data.error||data.text||'Request failed',guides:data.guides,provider,q:question,private:!!snap||!result.ok})
+  }catch{t.messages.push({name:label(provider),text:'Connection interrupted. Check the local harness.'})}
+  if(t===current)messages()
+ }))
+ t.pending='';if(t===current)messages()
+}
+async function restore(){
+ const res=await fetch('/threads',{headers})
+ if(!res.ok)throw Error()
+ const rows=await res.json(),byId=new Map(),seen=new Set()
+ for(const d of rows){
+   const t=byId.get(d.thread)||{id:d.thread,title:d.question.slice(0,60),messages:[]}
+   t.run=d.run
+   byId.delete(t.id);byId.set(t.id,t)
+   if(!seen.has(d.turn)){
+     seen.add(d.turn)
+     t.messages.push({me:true,text:d.question+(d.attached?'\n↳ '+d.run:'')})
+   }
+   const reply=d.reply?JSON.parse(d.reply):{error:'No saved response. Reload to check an in-flight reply.'}
+   t.messages.push({name:label(d.provider),provider:d.provider,text:reply.text||reply.error,guides:reply.guides,q:d.question,private:!!d.attached||!!reply.error})
+ }
+ return [...byId.values()].reverse()
+}
+function tour(){
+ body.classList.add('tour')
+ const [atlas,cedar,orion,nova]=state.runs
+ const summary=state.pressure
+ const msg=(prompt,html)=>[{me:true,text:prompt},{name:'Renaissance · Example analysis',demo:html}]
+ const chart=(r)=>{
+  let points=r.train.map(([x,y])=>[34+x*.24,12+(3.8-y)*78])
+  const line=points.map(p=>p.join(',')).join(' ')
+  const validation=r.val.map(([x,y])=>(34+x*.24)+','+(12+(3.8-y)*78)).join(' ')
+  return '<div class="focusChart"><div class="row"><b>Loss by training step</b><div class="legend"><span>Training</span><span>Validation</span></div></div><svg viewBox="0 0 490 207" style="font-size:11px;fill:var(--muted)"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".16"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>'+[3.5,3,2.5,2].map(v=>{const y=12+(3.8-v)*78;return '<path d="M34 '+y+'H466" stroke="var(--edge)" stroke-dasharray="3 3"/><text x="0" y="'+(y+4)+'">'+v.toFixed(1)+'</text>'}).join('')+'<polygon points="34,178 '+line+' 466,178" fill="url(#fade)"/><polyline fill="none" stroke="var(--accent)" stroke-width="1.7" points="'+line+'"/><polyline fill="none" stroke="var(--orange)" stroke-width="2" points="'+validation+'"/>'+[0,450,900,1350,1800].map(x=>'<text text-anchor="middle" x="'+(34+x*.24)+'" y="200">'+num(x)+'</text>').join('')+'</svg></div>'
+ }
+ const row=(name,a,b)=>'<tr><td>'+name+'</td><td>'+num(a)+'</td><td>'+num(b)+'</td></tr>'
+ const averages=orion.gpu
+ threads=[
+  {title:'Atlas · Checkpoint review',run:atlas.name,messages:msg('Is Atlas still improving at step 1,800?', '<h2>Most of the gain came early.</h2><p>Validation loss dropped from <b>'+atlas.val[0][1]+'</b> to <b>'+atlas.val.at(-1)[1]+'</b>. The curve flattens near the end, so I’d compare checkpoints on the same held-out tasks.</p>'+chart(atlas)+'<p><b>Next experiment</b></p><p>Score steps 1,350 and 1,800 on the same prompts. Check whether the extra 450 steps improved reasoning without hurting multilingual accuracy.</p>')},
+  {title:'Cedar · Loss spike',run:cedar.name,messages:msg('Should we roll back Cedar?', '<h2>Check the batches before rolling back.</h2><p>Training loss jumped after step 1,200. Validation was still improving at the last evaluation.</p><table><tr><th>Signal</th><th>Before</th><th>After</th></tr>'+row('Training loss',cedar.train[10][1],cedar.train[12][1])+row('Validation loss',cedar.val[3][1],cedar.val[4][1])+'</table><p>Compare the token mix, packing boundaries and gradient norms at steps 1,220 and 1,240. Keep the last stable checkpoint until the next evaluation.</p>')},
+  {title:'Orion · GPU slowdown',run:orion.name,messages:msg('Why are the GPUs waiting?', '<h2>All four GPUs slowed down together.</h2><p>The run is still advancing. The low activity is shared across devices, so check the input pipeline first.</p><div class="focusChart"><b>GPU utilization · sampled every 3 min</b>'+averages.map((v,i)=>'<div class="device"><span>GPU '+i+'</span><div style="display:flex;gap:3px;height:24px">'+Array.from({length:16},(_,t)=>'<i style="flex:1;background:'+(t<12?'var(--accent)':'var(--orange)')+';opacity:'+(t<12?.65+.32*Math.sin(i+t)**2:.45+.4*Math.cos(2*t+i)**2)+';border-radius:3px"></i>').join('')+'</div><b>'+v+'%</b></div>').join('')+'<div class="row"><small>00:00</small><small>00:24</small><small>00:45</small></div></div><p><b>Next check</b></p><p>Compare data-loader wait time with compute time around minute 36. If input is ready, check for a shared barrier or checkpoint write.</p>')},
+  {title:'Hopper · Queue planning',run:atlas.name,messages:msg('How long should I budget for the queue?', '<h2>Plan for a long tail.</h2><p>Half of the simulated starts waited under '+waitTime(summary.starts.median)+'. The slowest 10% waited about '+waitTime(summary.starts.p90)+' or longer.</p><table><tr><th>GPU count</th><th>Wall time</th><th>GPU-hours</th></tr>'+row('4 GPUs','2 hours',8)+row('8 GPUs','2 hours',16)+row('16 GPUs','2 hours',32)+'</table><p><b>For a short smoke test</b></p><p>Request the smallest configuration that exercises your parallelism strategy. Check placement constraints before assuming the unallocated GPUs are usable together.</p>')}
+ ]
+ const buttons=['Checkpoint','Loss spike','GPU use','Cluster','Monitor']
+ $('composer').insertAdjacentHTML('beforebegin','<div id="tourNav">'+buttons.map((b,i)=>'<button data-scene="'+i+'">'+b+'</button>').join('')+'<small>Interactive tour · Synthetic runs and scripted conversations</small></div>')
+ const scenes=['checkpoint','loss','gpu','cluster','monitor']
+ function show(){
+  const i=Math.max(0,scenes.indexOf(location.hash.slice(1)))
+  openThread(threads[i===4?1:i])
+  if(i===3)showOverview(true)
+  if(i===4)reportMode(true)
+  document.querySelectorAll('[data-scene]').forEach((el,k)=>el.classList.toggle('current',k===i))
+  $('feed').scrollTop=0
+  $('health').scrollTop=0
+  $('detail').scrollTop=0
+ }
+ document.querySelectorAll('[data-scene]').forEach((el,i)=>el.onclick=()=>{location.hash=scenes[i];show()})
+ window.addEventListener('hashchange',show)
+ show()
+}
+async function start(){
+ if(state.showcase){tour();return}
+ $('provider').replaceChildren(...[...state.providers,'codex,google'].map(p=>new Option(label(p),p)))
+ $('provider').value=state.selected.length===2?'codex,google':state.selected[0]
+ if(state.mode==='Synthetic demo'){
+ const r=run(),first=r.train[0][1],last=r.loss
+ threads=[{title:'Pre-training health check',run:r.name,messages:[{me:true,text:'How is the run going? Should we keep training?'},{name:'Run summary · synthetic example',demo:'<h2>Training and validation trends</h2><p>At step '+num(r.step)+', training loss had moved from <b>'+num(first)+'</b> to <b>'+num(last)+'</b>. That sample shows '+avg(r.gpu)+'% average utilization across four GPUs.</p><table><tr><th>Metric</th><th>First</th><th>Latest</th></tr><tr><td>Training loss</td><td>'+num(first)+'</td><td>'+num(last)+'</td></tr><tr><td>Validation loss</td><td>'+num(r.val[0][1])+'</td><td>'+num(r.val.at(-1)[1])+'</td></tr></table><p>Compare the next validation checkpoint on the same held-out split before changing the learning rate.</p><button class="suggest action">How do I decide when to stop?</button>'}]}]
+ }else threads=[{title:'New chat',messages:[],run:chosen}]
+ const saved=await restore()
+ if(saved.length)threads=saved
+ openThread(threads[0])
+ if(state.cluster&&!saved.length)showOverview(true)
+ if(state.health?.tick!=null)reportMode(true)
+}
+async function refresh(){
+ try{
+  const res=await fetch('/state',{headers});if(!res.ok)throw Error()
+  state=await res.json();if(state.capacityOnly){capacityPage(state.cluster);return}if(!run()||(!current?.id&&state.cluster?.connected&&run()?.status==='archived'&&!liveStarted)){chosen=state.runs[0]?.name}if(state.cluster?.connected)liveStarted=true
+  if(!current)await start();else render()
+ }catch{if($('capacityPage')){$('summary').textContent='Disconnected. Reopen Studio to reconnect.';return}$('source').textContent='Disconnected';$('mode').textContent='Reconnect the local harness'}
+ finally{if(!state?.showcase)setTimeout(refresh,2000)}
+}
+refresh()
+</script></body></html>
