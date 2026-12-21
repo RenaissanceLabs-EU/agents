@@ -1,10 +1,10 @@
 # Renaissance Labs Agents
 
-[Download Renaissance Studio](https://github.com/RenaissanceLabs-EU/agents/releases/latest) or visit [Agents](https://agents.renaissancelabs.eu/).
+[Get the CLI and skill pack](https://agents.renaissancelabs.eu/#setup). The native Mac app is in development.
 
-## Native Mac app
+## Native Mac app · development preview
 
-Unzip Renaissance Studio on an Apple silicon Mac running macOS 14 or newer. Move it to Applications and open it. Studio starts in Training demo. The SwiftUI client uses Swift Charts and a bundled local helper. It needs no browser or separate Python installation.
+For local testing, build and unzip Renaissance Studio on an Apple silicon Mac running macOS 14 or newer. Move it to Applications and open it. Studio starts in Training demo. The SwiftUI client uses Swift Charts and a bundled local helper. It needs no browser or separate Python installation.
 
 - Select **Berzelius** to use an existing SSH control session with the alias `berzelius`. Sign in via Terminal when prompted. Select **Connect Runs archive** to include your local Renaissance Runs checkout. The folder stays on your Mac. Open metrics accepts a JSONL file.
 - Install and sign in to the Codex and Antigravity CLIs separately. Select Codex, Antigravity or Both agents. Sending shares the question, recent thread history and relevant guide excerpts. The paperclip includes selected metrics and up to 24 samples per curve. Chat also uses real providers in demo mode.
