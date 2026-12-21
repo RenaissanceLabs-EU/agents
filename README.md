@@ -1,15 +1,19 @@
 # Renaissance Labs Agents
 
-[Get the CLI and skill pack](https://agents.renaissancelabs.eu/#setup). The native Mac app is in development.
+[Get the CLI and skill pack](https://agents.renaissancelabs.eu/#setup). [Download Studio for Mac](https://github.com/RenaissanceLabs-EU/agents/releases/download/v0.2.0/Renaissance-Studio-macOS-arm64.zip).
 
-## Native Mac app · development preview
+## Native Mac app · v0.2.0
 
-For local testing, build and unzip Renaissance Studio on an Apple silicon Mac running macOS 14 or newer. Move it to Applications and open it. Studio starts in Training demo. The SwiftUI client uses Swift Charts and a bundled local helper. It needs no browser or separate Python installation.
+Download and unzip Renaissance Studio on an Apple silicon Mac running macOS 14 or newer. Move it to Applications and open it. Studio starts in Training demo. The SwiftUI client uses Swift Charts and a bundled local helper. It needs no browser or separate Python installation.
 
-- Select **Berzelius** to use an existing SSH control session with the alias `berzelius`. Sign in via Terminal when prompted. Select **Connect Runs archive** to include your local Renaissance Runs checkout. The folder stays on your Mac. Open metrics accepts a JSONL file.
-- Install and sign in to the Codex and Antigravity CLIs separately. Select Codex, Antigravity or Both agents. Sending shares the question, recent thread history and relevant guide excerpts. The paperclip includes selected metrics and up to 24 samples per curve. Chat also uses real providers in demo mode.
-- Choose **Widgets → New widget** or ask an agent to create a widget. Review its proposal in Widgets before saving. Choose a metric, optional threshold and scope. The native renderer accepts declarative widgets only. DeepSeek Harness React plugins require their original host.
+- Select **Berzelius** to use an existing SSH control session with the alias `berzelius`. Sign in via Terminal when prompted. Select **Open local data → Connect Runs archive** to include your local Renaissance Runs checkout. The folder stays on your Mac. Open metrics accepts a JSONL file.
+- Install and sign in to the Codex and Antigravity CLIs separately. Select Codex, Antigravity or Both agents. Sending shares your question, relevant guide excerpts and that provider’s recent history. Turns with an attachment are excluded from later prompts. The paperclip includes selected metrics and up to 24 samples per curve. Chat also uses real providers in demo mode.
+- Ask “Build a widget that lets me adjust GPU count, hours and hourly rate and shows the total cost.” Choose **Open widget** to try it, revise it in chat or pin it. Generated HTML and JavaScript run in an isolated WebKit frame. Review the source and calculations before relying on them. Keep credentials out of widgets. Sharing numeric run metrics is optional. Revisions send the previous source to the selected provider.
+- For a native chart, ask “Create a chart widget for GPU usage with a warning below 70%.” You can also use **Widgets → New**. DeepSeek Harness React plugins require their original host.
+- Antigravity widget generation defaults to `gemini-4-neon-low`. Set `RL_WIDGET_GOOGLE_MODEL` in the launch environment to change it.
 - **Alert replay** tests incidents offline. Live watches are opt-in per job and can continue after closing the app. Stop them in Alerts. Sampling GPU usage creates an overlapping Slurm step. Cluster overview does not sample GPUs.
+
+Run the offline Swift tests with `bash scripts/test-studio.sh "/path/to/Renaissance Studio.app"`. The checks use a temporary app copy and isolated synthetic memory. They interrupt its helper to exercise automatic restart and simulate an outage in replay.
 
 ## CLI and skills
 
